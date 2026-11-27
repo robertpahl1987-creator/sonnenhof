@@ -630,7 +630,7 @@ public class Farm : MonoBehaviour
     void OnApplicationPause(bool p) { if (p) Save(); }
 
     // ---------- Kamera, Touch und Animation ----------
-    Vector2 downPos; bool moved; float pinch0, dist0; Vector2 mid0; Vector3 target0;
+    Vector2 downPos; bool moved;
     void UpdateCam()
     {
         pitch = Mathf.Clamp(pitch, 15f, 80f); dist = Mathf.Clamp(dist, 4f, 45f);
@@ -650,41 +650,70 @@ public class Farm : MonoBehaviour
         if (boat != null) { boat.localPosition = new Vector3(28.2f, Mathf.Sin(Time.time * 1.3f) * 0.05f, 12f); boat.localRotation = Quaternion.Euler(Mathf.Sin(Time.time * 1.1f) * 2.5f, 0, Mathf.Sin(Time.time * 0.9f) * 1.5f); }
         MoveVillagers();
         if (panel != "") return;
+        if (Input.touchCount == 0) multi = false;
         if (Input.touchCount == 1)
         {
+            // Ein Finger: Karte verschieben (der Boden "klebt" am Finger)
             var tc = Input.GetTouch(0);
             if (tc.phase == TouchPhase.Began) { downPos = tc.position; moved = false; }
-            else if (tc.phase == TouchPhase.Moved)
+            else if (tc.phase == TouchPhase.Moved && !multi)
             {
                 if ((tc.position - downPos).magnitude > 12f) moved = true;
-                if (moved) { yaw += tc.deltaPosition.x * 0.25f; pitch -= tc.deltaPosition.y * 0.18f; UpdateCam(); }
+                if (moved)
+                {
+                    Vector3 a, b;
+                    if (Ground(tc.position - tc.deltaPosition, out a) && Ground(tc.position, out b)) { target += a - b; UpdateCam(); }
+                }
             }
-            else if (tc.phase == TouchPhase.Ended && !moved && !OverGui(tc.position)) Tap(tc.position);
+            else if (tc.phase == TouchPhase.Ended && !moved && !multi && !OverGui(tc.position)) Tap(tc.position);
         }
         else if (Input.touchCount >= 2)
         {
-            moved = true;
+            // Zwei Finger: spreizen = Zoom, umeinander drehen = Drehen, gemeinsam hoch/runter = Neigen
+            moved = true; multi = true;
             var a = Input.GetTouch(0); var b = Input.GetTouch(1);
-            float d = (a.position - b.position).magnitude; Vector2 m = (a.position + b.position) / 2;
-            if (a.phase == TouchPhase.Began || b.phase == TouchPhase.Began) { pinch0 = d; dist0 = dist; mid0 = m; target0 = target; }
-            else
+            if (a.phase != TouchPhase.Began && b.phase != TouchPhase.Began)
             {
-                dist = dist0 * pinch0 / Mathf.Max(1f, d);
-                Vector2 dm = m - mid0; float k = dist * 0.0022f;
-                var right = cam.transform.right; right.y = 0; right.Normalize();
-                var fwd = Vector3.Cross(right, Vector3.up);
-                target = target0 - right * dm.x * k + fwd * dm.y * k;
+                Vector2 pa = a.position - a.deltaPosition, pb = b.position - b.deltaPosition;
+                float d0 = (pa - pb).magnitude, d1 = (a.position - b.position).magnitude;
+                if (d0 > 1f && d1 > 1f) dist *= d0 / d1;
+                float ang0 = Mathf.Atan2(pb.y - pa.y, pb.x - pa.x) * Mathf.Rad2Deg;
+                float ang1 = Mathf.Atan2(b.position.y - a.position.y, b.position.x - a.position.x) * Mathf.Rad2Deg;
+                yaw -= Mathf.DeltaAngle(ang0, ang1);
+                // Neigen nur, wenn beide Finger in dieselbe Richtung gehen
+                if (a.deltaPosition.y * b.deltaPosition.y > 0f)
+                    pitch -= (a.deltaPosition.y + b.deltaPosition.y) * 0.5f / Mathf.Max(1f, Screen.height) * 120f;
                 UpdateCam();
             }
         }
-        else
+        else if (!Application.isMobilePlatform)
         {
-            if (Input.GetMouseButtonDown(0)) { downPos = Input.mousePosition; moved = false; }
-            if (Input.GetMouseButton(0) && ((Vector2)Input.mousePosition - downPos).magnitude > 6f)
-            { moved = true; yaw += Input.GetAxis("Mouse X") * 4f; pitch -= Input.GetAxis("Mouse Y") * 3f; UpdateCam(); }
-            if (Input.GetMouseButtonUp(0) && !moved && !OverGui(Input.mousePosition)) Tap(Input.mousePosition);
+            // Maus (Editor/PC): links ziehen = verschieben, rechts ziehen = drehen, Rad = Zoom
+            Vector2 mp = Input.mousePosition;
+            if (Input.GetMouseButtonDown(0)) { downPos = mp; lastMouse = mp; moved = false; }
+            if (Input.GetMouseButton(0))
+            {
+                if ((mp - downPos).magnitude > 6f) moved = true;
+                Vector3 a, b;
+                if (moved && Ground(lastMouse, out a) && Ground(mp, out b)) { target += a - b; UpdateCam(); }
+            }
+            if (Input.GetMouseButton(1)) { yaw += (mp.x - lastMouse.x) * 0.3f; pitch -= (mp.y - lastMouse.y) * 0.2f; UpdateCam(); }
+            if (Input.GetMouseButtonUp(0) && !moved && !OverGui(mp)) Tap(mp);
             float w = Input.mouseScrollDelta.y; if (w != 0) { dist *= Mathf.Exp(-w * 0.1f); UpdateCam(); }
+            lastMouse = mp;
         }
+    }
+
+    bool multi; Vector2 lastMouse;
+    /// Punkt auf dem Boden (Höhe 0) unter einer Bildschirmposition
+    bool Ground(Vector2 sp, out Vector3 p)
+    {
+        var ray = cam.ScreenPointToRay(sp);
+        p = Vector3.zero;
+        if (ray.direction.y > -0.01f) return false;
+        float t = -ray.origin.y / ray.direction.y;
+        p = ray.origin + ray.direction * t;
+        return true;
     }
     void Tap(Vector2 sp)
     {
