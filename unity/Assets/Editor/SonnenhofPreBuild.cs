@@ -12,7 +12,17 @@ public class SonnenhofPreBuild : IPreprocessBuildWithReport
     const string Dir = "Assets/Resources";
     const string PathMat = Dir + "/SonnenhofBase.mat";
 
-    public void OnPreprocessBuild(BuildReport report) { Ensure(); }
+    public void OnPreprocessBuild(BuildReport report) { Ensure(); AppIdentity(); }
+
+    /// App-Name und Symbol (sonst heißt die App wie der Ordner "unity" und zeigt das Unity-Logo)
+    public static void AppIdentity()
+    {
+        PlayerSettings.productName = "Sonnenhof";
+        PlayerSettings.companyName = "Robert Baasner";
+        var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Icons/sonnenhof_icon.png");
+        if (icon != null) PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
+        else Debug.LogWarning("Sonnenhof: App-Symbol nicht gefunden");
+    }
 
     [MenuItem("Sonnenhof/Material-Vorlage anlegen")]
     public static void Ensure()
