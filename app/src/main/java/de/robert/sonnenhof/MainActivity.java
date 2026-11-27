@@ -33,7 +33,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 public class MainActivity extends Activity {
-    private static final String API = "https://api.github.com/repos/robertpahl1987-creator/sonnenhof/releases/latest";
+    private static final String REPO = "https://api.github.com/repos/robertpahl1987-creator/sonnenhof/releases";
 
     private WebView web;
     private LinearLayout bar;
@@ -41,6 +41,7 @@ public class MainActivity extends Activity {
     private ProgressBar prog;
     private File readyApk;
     private boolean waitingForPermission;
+    private boolean isTest;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -83,6 +84,26 @@ public class MainActivity extends Activity {
         bl.setMargins(dp(12), dp(64), dp(12), 0);
         root.addView(bar, bl);
 
+        // Testversion: kleines Schild unten links
+        isTest = "test".equals(getString(R.string.update_channel));
+        if (isTest) {
+            TextView tag = new TextView(this);
+            String ver = "";
+            try { ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
+            tag.setText(ver.isEmpty() ? "TEST" : ver.toUpperCase());
+            tag.setTextColor(Color.WHITE);
+            tag.setTextSize(11);
+            tag.setPadding(dp(8), dp(3), dp(8), dp(3));
+            GradientDrawable tb = new GradientDrawable();
+            tb.setColor(Color.parseColor("#FF8A3D"));
+            tb.setCornerRadius(dp(10));
+            tag.setBackground(tb);
+            tag.setElevation(dp(6));
+            FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
+            tl.setMargins(dp(8), 0, 0, dp(70));
+            root.addView(tag, tl);
+        }
+
         setContentView(root);
         if (state != null) web.restoreState(state);
         else web.loadUrl("file:///android_asset/index.html");
@@ -113,14 +134,32 @@ public class MainActivity extends Activity {
     private void checkForUpdate() {
         new Thread(() -> {
             try {
-                HttpURLConnection c = (HttpURLConnection) new URL(API).openConnection();
+                // Testversion: neueste Vorab-Version (test-N); offizielle App: neueste freigegebene Version
+                HttpURLConnection c = (HttpURLConnection) new URL(isTest ? REPO + "?per_page=20" : REPO + "/latest").openConnection();
                 c.setRequestProperty("Accept", "application/vnd.github+json");
                 c.setConnectTimeout(8000);
                 c.setReadTimeout(8000);
                 if (c.getResponseCode() != 200) return;
-                JSONObject rel = new JSONObject(readAll(c.getInputStream()));
+                String body = readAll(c.getInputStream());
+                JSONObject rel = null;
+                if (isTest) {
+                    JSONArray all = new JSONArray(body);
+                    long best = -1;
+                    for (int i = 0; i < all.length(); i++) {
+                        JSONObject r = all.getJSONObject(i);
+                        String t = r.getString("tag_name");
+                        if (!t.startsWith("test-")) continue;
+                        long n = Long.parseLong(t.replaceAll("\\D", ""));
+                        if (n > best) { best = n; rel = r; }
+                    }
+                    if (rel == null) return;
+                } else {
+                    rel = new JSONObject(body);
+                    if (!rel.getString("tag_name").startsWith("v")) return;
+                }
                 String digits = rel.getString("tag_name").replaceAll("\\D", "");
                 if (digits.isEmpty() || Long.parseLong(digits) <= currentVersion()) return;
+                String what = isTest ? "Neue Testversion " + digits : "Neue Version 1." + digits;
 
                 String url = null;
                 JSONArray assets = rel.getJSONArray("assets");
@@ -130,7 +169,7 @@ public class MainActivity extends Activity {
                 }
                 if (url == null) return;
 
-                show("Neue Version 1." + digits + " wird geladen … 0 %", 0, true);
+                show(what + " wird geladen … 0 %", 0, true);
                 File dir = new File(getCacheDir(), "updates");
                 dir.mkdirs();
                 File apk = new File(dir, "Sonnenhof-update.apk");
@@ -151,7 +190,7 @@ public class MainActivity extends Activity {
                             int pct = (int) (done * 100 / total);
                             if (pct != last) {
                                 last = pct;
-                                show("Neue Version 1." + digits + " wird geladen … " + pct + " %", pct, false);
+                                show(what + " wird geladen … " + pct + " %", pct, false);
                             }
                         }
                     }

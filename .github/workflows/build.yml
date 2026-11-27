@@ -1,4 +1,4 @@
-name: APK bauen
+name: Testversion bauen
 on:
   push:
     branches: [main]
@@ -17,15 +17,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - run: gradle assembleRelease
-      - run: cp app/build/outputs/apk/release/app-release.apk Sonnenhof.apk
+      - run: gradle assembleRelease -Pchannel=test
+      - run: cp app/build/outputs/apk/release/app-release.apk Sonnenhof-Test.apk
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ github.run_number }}
-          name: Sonnenhof 1.${{ github.run_number }}
-          files: Sonnenhof.apk
-          make_latest: true
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Sonnenhof-APK
-          path: Sonnenhof.apk
+          tag_name: test-${{ github.run_number }}
+          name: Sonnenhof Testversion ${{ github.run_number }}
+          body: Nur zum Testen – nicht für andere freigegeben.
+          files: Sonnenhof-Test.apk
+          prerelease: true
+          make_latest: false

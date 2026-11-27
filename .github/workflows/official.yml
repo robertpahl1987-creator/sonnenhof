@@ -1,0 +1,27 @@
+name: Offizielle Version veröffentlichen
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - run: gradle assembleRelease -Pchannel=official
+      - id: ver
+        run: echo "code=$(( ${{ github.run_number }} + 10 ))" >> "$GITHUB_OUTPUT"
+      - run: cp app/build/outputs/apk/release/app-release.apk Sonnenhof.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.code }}
+          name: Sonnenhof 1.${{ steps.ver.outputs.code }}
+          files: Sonnenhof.apk
+          make_latest: true

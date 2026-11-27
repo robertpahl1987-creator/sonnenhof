@@ -1,9 +1,12 @@
 # Sonnenhof – Farm-Spiel als Android-App
 
-Jede Änderung auf `main` baut automatisch eine neue APK und veröffentlicht sie unter **Releases**.
-Die App prüft beim Start, ob es dort eine neuere Version gibt, lädt sie mit Fortschrittsbalken herunter
-und öffnet die Installation.
+Es gibt zwei getrennte Apps, die nebeneinander installiert sein können:
 
-**Installieren:** Unter *Releases* die neueste `Sonnenhof.apk` herunterladen und auf dem Handy öffnen.
+| App | Für wen | Wann sie gebaut wird |
+|---|---|---|
+| **Sonnenhof Test** (orangenes Icon) | nur zum Testen | automatisch bei jeder Änderung → Release `test-N` (Vorabversion) |
+| **Sonnenhof** | für alle | nur auf Knopfdruck: *Actions → Offizielle Version veröffentlichen → Run workflow* → Release `vN` |
+
+Beide Apps aktualisieren sich beim Start selbst (Fortschrittsbalken), jede nur aus ihrem eigenen Kanal.
 
 Das Spiel selbst liegt in `app/src/main/assets/index.html`.
