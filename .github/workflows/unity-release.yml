@@ -17,7 +17,7 @@ concurrency:
 env:
   # Aus der Adresse von cloud.unity.com (organizations/<ORG>/projects/<PROJEKT>)
   UNITY_ORG: '9072494422009'
-  UNITY_PROJECT: '__PROJECT__'
+  UNITY_PROJECT: 'dbe0717d-646c-43de-9af9-cad90f942eb4'
   APP_NAME: 'Sonnenhof'
   API: https://build-automation.services.api.unity.com/v2
 
