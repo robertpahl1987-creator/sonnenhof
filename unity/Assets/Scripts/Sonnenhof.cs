@@ -91,9 +91,19 @@ public class Farm : MonoBehaviour
     void Start()
     {
         Screen.sleepTimeout = SleepTimeout.NeverSleep;
-        var tmp = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        baseMat = tmp.GetComponent<Renderer>().sharedMaterial;
-        Destroy(tmp);
+        // Vorlage aus Resources (enthält den Standard-Shader im APK), sonst Rückfall
+        baseMat = Resources.Load<Material>("SonnenhofBase");
+        if (baseMat == null)
+        {
+            var sh = Shader.Find("Standard");
+            if (sh != null) baseMat = new Material(sh);
+            else
+            {
+                var tmp = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                baseMat = tmp.GetComponent<Renderer>().sharedMaterial;
+                Destroy(tmp);
+            }
+        }
         quality = PlayerPrefs.GetInt("quality", 2);
         Load();
         SetupScene();
