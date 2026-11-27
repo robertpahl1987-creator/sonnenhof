@@ -653,7 +653,7 @@ public class Farm : MonoBehaviour
         if (Input.touchCount == 0) multi = false;
         if (Input.touchCount == 1)
         {
-            // Ein Finger: Karte verschieben (der Boden "klebt" am Finger)
+            // Ein Finger: drehen (links/rechts) und neigen (hoch/runter)
             var tc = Input.GetTouch(0);
             if (tc.phase == TouchPhase.Began) { downPos = tc.position; moved = false; }
             else if (tc.phase == TouchPhase.Moved && !multi)
@@ -661,28 +661,27 @@ public class Farm : MonoBehaviour
                 if ((tc.position - downPos).magnitude > 12f) moved = true;
                 if (moved)
                 {
-                    Vector3 a, b;
-                    if (Ground(tc.position - tc.deltaPosition, out a) && Ground(tc.position, out b)) { target += a - b; UpdateCam(); }
+                    float px = 360f / Mathf.Max(1f, Screen.width);
+                    yaw += tc.deltaPosition.x * px * 0.8f;
+                    pitch -= tc.deltaPosition.y * px * 0.5f;
+                    UpdateCam();
                 }
             }
             else if (tc.phase == TouchPhase.Ended && !moved && !multi && !OverGui(tc.position)) Tap(tc.position);
         }
         else if (Input.touchCount >= 2)
         {
-            // Zwei Finger: spreizen = Zoom, umeinander drehen = Drehen, gemeinsam hoch/runter = Neigen
+            // Zwei Finger: spreizen = Zoom, gemeinsam ziehen = Karte verschieben (Boden klebt am Finger)
             moved = true; multi = true;
             var a = Input.GetTouch(0); var b = Input.GetTouch(1);
             if (a.phase != TouchPhase.Began && b.phase != TouchPhase.Began)
             {
                 Vector2 pa = a.position - a.deltaPosition, pb = b.position - b.deltaPosition;
+                Vector2 m0 = (pa + pb) * 0.5f, m1 = (a.position + b.position) * 0.5f;
+                Vector3 g0, g1;
+                if (Ground(m0, out g0) && Ground(m1, out g1)) target += g0 - g1;
                 float d0 = (pa - pb).magnitude, d1 = (a.position - b.position).magnitude;
                 if (d0 > 1f && d1 > 1f) dist *= d0 / d1;
-                float ang0 = Mathf.Atan2(pb.y - pa.y, pb.x - pa.x) * Mathf.Rad2Deg;
-                float ang1 = Mathf.Atan2(b.position.y - a.position.y, b.position.x - a.position.x) * Mathf.Rad2Deg;
-                yaw -= Mathf.DeltaAngle(ang0, ang1);
-                // Neigen nur, wenn beide Finger in dieselbe Richtung gehen
-                if (a.deltaPosition.y * b.deltaPosition.y > 0f)
-                    pitch -= (a.deltaPosition.y + b.deltaPosition.y) * 0.5f / Mathf.Max(1f, Screen.height) * 120f;
                 UpdateCam();
             }
         }
