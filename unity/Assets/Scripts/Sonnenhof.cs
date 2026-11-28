@@ -20,6 +20,8 @@ public class Clickable : MonoBehaviour { public string kind; public int idx; }
 [Serializable] public class FieldS { public int x, y; public string c = ""; public long s, e; }
 [Serializable] public class Animal { public string k; public long s, e; }
 [Serializable] public class Job { public string o; public int q; public long s, e; }
+[Serializable] public class Prod { public string id; public int lv = 1; public List<Job> q = new List<Job>(); }
+[Serializable] public class Deco { public string k; public float x, z, r; }
 [Serializable] public class Order { public string who; public List<Item> it = new List<Item>(); public int coins, xp; }
 [Serializable] public class Wish { public string id; public List<Item> it = new List<Item>(); public int coins, xp, hearts; public bool done; public long next; }
 [Serializable]
@@ -29,6 +31,16 @@ public class SaveData
     public bool pasture, dairy;
     public int areas;                                   // gekaufte Gebiete (Bitmaske)
     public List<string> codes = new List<string>();     // eingelöste Geschenk-Codes
+    // Ausbau, Deko, Events, Sammelalbum und Erfolge
+    public List<Prod> prods = new List<Prod>();
+    public List<Deco> deco = new List<Deco>();
+    public bool horse;
+    public List<Item> stats = new List<Item>();         // Zähler (z. B. "got:bread", "orders")
+    public List<string> album = new List<string>();     // Belohnung im Album schon abgeholt
+    public List<string> ach = new List<string>();       // abgeholte Erfolge
+    public string title = "";
+    public int lastDay, streak, wheelDay, tokens, weekId, weekBase;
+    public bool weekDone;
     public List<Item> inv = new List<Item>();
     public List<FieldS> fields = new List<FieldS>();
     public List<Animal> animals = new List<Animal>();
@@ -40,14 +52,17 @@ public class SaveData
 public class Recipe { public string o; public int q, t, lv; public string[] ink; public int[] inn; }
 public class Villager { public string id, name, shirt, pants, skin, hair, hat; public int lv; public string[] say; }
 
-public class Farm : MonoBehaviour
+public partial class Farm : MonoBehaviour
 {
     // ---------- Spieldaten ----------
     static readonly Dictionary<string, string> NAME = new Dictionary<string, string> {
         {"wheat","Weizen"},{"corn","Mais"},{"carrot","Karotte"},{"egg","Ei"},{"milk","Milch"},
-        {"cfeed","Hühnerfutter"},{"kfeed","Kuhfutter"},{"bread","Brot"},{"cream","Sahne"},{"cheese","Käse"} };
+        {"cfeed","Hühnerfutter"},{"kfeed","Kuhfutter"},{"bread","Brot"},{"cream","Sahne"},{"cheese","Käse"},
+        {"honey","Honig"},{"apple","Apfel"},{"juice","Apfelsaft"},{"wool","Wolle"},{"fabric","Stoff"},
+        {"cake","Kuchen"},{"skewer","Gemüsespieß"},{"fish","Fisch"},{"smoked","Räucherfisch"} };
     static readonly Dictionary<string, int> VAL = new Dictionary<string, int> {
-        {"wheat",2},{"corn",4},{"carrot",7},{"egg",6},{"milk",10},{"cfeed",4},{"kfeed",8},{"bread",14},{"cream",26},{"cheese",40} };
+        {"wheat",2},{"corn",4},{"carrot",7},{"egg",6},{"milk",10},{"cfeed",4},{"kfeed",8},{"bread",14},{"cream",26},{"cheese",40},
+        {"honey",12},{"apple",5},{"juice",20},{"wool",15},{"fabric",45},{"cake",70},{"skewer",30},{"fish",10},{"smoked",35} };
     static readonly Dictionary<string, int> GROW = new Dictionary<string, int> { {"wheat",15},{"corn",40},{"carrot",80} };
     static readonly Dictionary<string, int> CROPLV = new Dictionary<string, int> { {"wheat",1},{"corn",1},{"carrot",2} };
     static readonly string[] SEEDS = { "wheat", "corn", "carrot" };
@@ -134,6 +149,7 @@ public class Farm : MonoBehaviour
         RebuildOptional();
         RefreshDynamic();
         SpawnVillagers();
+        StartExtra();
         InvokeRepeating(nameof(Tick), 0.5f, 0.5f);
     }
 
@@ -351,8 +367,9 @@ public class Farm : MonoBehaviour
     Transform forest; int forestKey = -1;
     void BuildForest()
     {
-        if (forestKey == S.areas && forest != null) return;
-        forestKey = S.areas;
+        int fk = S.areas * 1000 + S.prods.Count + (S.horse ? 500 : 0);
+        if (forestKey == fk && forest != null) return;
+        forestKey = fk;
         if (forest != null) Destroy(forest.gameObject);
         forest = new GameObject("Wald").transform; forest.SetParent(world, false);
         var trees = Group("Baeume", forest);
@@ -362,6 +379,7 @@ public class Farm : MonoBehaviour
             if (Hash(x, z) > 0.5f) continue;
             bool cleared = false;
             for (int i = 0; i < AREAS.Length; i++) if (AreaOwned(i) && AREAS[i].r.Contains(new Vector2Int(x, z))) cleared = true;
+            if (LotUsed(x + 0.5f, z + 0.5f)) continue;
             if (cleared) { if (Hash(z, x + 5) < 0.12f) Tree(trees, x + 0.5f, z + 0.5f, false, 0.9f); continue; }   // ein paar Schattenbäume bleiben
             Tree(trees, x + 0.5f, z + 0.5f, Hash(z + 3, x) < 0.45f, 0.85f + Hash(z, x) * 0.3f);
         }
@@ -613,7 +631,7 @@ public class Farm : MonoBehaviour
     // ---------- Kaufbare Teile: Felder, Kuhweide, Molkerei ----------
     void RebuildOptional()
     {
-        if (world != null) BuildForest();
+        if (world != null) { BuildForest(); RebuildExtraIfNeeded(); }
         optKey = S.fields.Count + "|" + S.pasture + "|" + S.dairy;
         if (opt != null) Destroy(opt.gameObject);
         opt = new GameObject("Ausbau").transform; opt.SetParent(world, false);
@@ -646,6 +664,7 @@ public class Farm : MonoBehaviour
         foreach (var f in S.fields) sb.Append(f.c).Append(f.c == "" ? 0 : (t >= f.e ? 3 : (t - f.s) * 2 < (f.e - f.s) ? 1 : 2));
         foreach (var a in S.animals) sb.Append(a.k[0]).Append(a.e == 0 ? 'h' : t >= a.e ? 'r' : 'b');
         sb.Append(S.mill.Exists(j => j.e <= t)).Append(S.bakery.Exists(j => j.e <= t)).Append(S.dairyQ.Exists(j => j.e <= t));
+        foreach (var pr in S.prods) sb.Append(pr.id).Append(pr.lv).Append(pr.q.Exists(j => j.e <= t));
         return sb.ToString();
     }
     void Chicken(Transform p, float x, float z, bool egg)
@@ -732,6 +751,7 @@ public class Farm : MonoBehaviour
         if (S.mill.Exists(j => j.e <= t)) Sph(dyn, 11f, 2.2f, 11f, 0.18f, 0.18f, 0.18f, "#5cb83a", 0.5f);
         if (S.bakery.Exists(j => j.e <= t)) Sph(dyn, 13f, 2.2f, 11f, 0.18f, 0.18f, 0.18f, "#5cb83a", 0.5f);
         if (S.dairy && S.dairyQ.Exists(j => j.e <= t)) Sph(dyn, 7f, 2.2f, 15f, 0.18f, 0.18f, 0.18f, "#5cb83a", 0.5f);
+        RefreshExtra(t);
         foreach (var w in walkers)
         {
             var q = WishFor(VILL[w.vi]);
@@ -744,6 +764,7 @@ public class Farm : MonoBehaviour
         string ok = S.fields.Count + "|" + S.pasture + "|" + S.dairy;
         if (ok != optKey) RebuildOptional();
         if (StageKey() != stateKey) RefreshDynamic();
+        TickExtra();
     }
 
     // ---------- Dorfbewohner ----------
@@ -823,7 +844,7 @@ public class Farm : MonoBehaviour
     {
         if (Used() + n > S.cap) { Toast("Scheune voll! Verkaufe Waren oder baue aus."); return false; }
         var i = S.inv.Find(x => x.k == k); if (i == null) { i = new Item { k = k }; S.inv.Add(i); }
-        i.n += n; return true;
+        i.n += n; Track("got:" + k, n); return true;
     }
     void Take(string k, int n) { var i = S.inv.Find(x => x.k == k); if (i == null) return; i.n -= n; if (i.n <= 0) S.inv.Remove(i); }
     int Need(int l) { return Mathf.RoundToInt(12 * Mathf.Pow(l, 1.5f)) + 8; }
@@ -841,6 +862,7 @@ public class Farm : MonoBehaviour
         var l = new List<string> { "wheat", "corn", "egg", "bread" };
         if (S.lv >= 2) { l.Add("carrot"); if (S.pasture) l.Add("milk"); }
         if (S.lv >= 3 && S.dairy) { l.Add("cream"); l.Add("cheese"); }
+        ExtraGoods(l);
         return l;
     }
     int Count(string k) { int c = 0; foreach (var a in S.animals) if (a.k == k) c++; return c; }
@@ -890,6 +912,7 @@ public class Farm : MonoBehaviour
         }
         else if (kind == "vill") { panel = "vill"; panelIdx = idx; }
         else if (kind == "area") { panel = "area"; panelIdx = idx; scroll = Vector2.zero; }
+        else if (ActExtra(kind, idx)) { }
         else if (kind == "board") panel = "orders";
         else if (kind == "barn") panel = "barn";
         Commit();
@@ -938,6 +961,12 @@ public class Farm : MonoBehaviour
         if (S.animals == null) S.animals = new List<Animal>();
         if (S.dairyQ == null) S.dairyQ = new List<Job>();
         if (S.wishes == null) S.wishes = new List<Wish>();
+        if (S.prods == null) S.prods = new List<Prod>();
+        if (S.deco == null) S.deco = new List<Deco>();
+        if (S.stats == null) S.stats = new List<Item>();
+        if (S.album == null) S.album = new List<string>();
+        if (S.ach == null) S.ach = new List<string>();
+        if (S.codes == null) S.codes = new List<string>();
         FillOrders();
     }
     void Save() { PlayerPrefs.SetString("sonnenhof", JsonUtility.ToJson(S)); PlayerPrefs.Save(); }
@@ -963,6 +992,7 @@ public class Farm : MonoBehaviour
     {
         if (sails != null) sails.localRotation = Quaternion.Euler(Time.time * 40f, 0, 0);
         UpdateLife();
+        UpdateExtra();
         if (boat != null) { boat.localPosition = new Vector3(28.2f, Mathf.Sin(Time.time * 1.3f) * 0.05f, 12f); boat.localRotation = Quaternion.Euler(Mathf.Sin(Time.time * 1.1f) * 2.5f, 0, Mathf.Sin(Time.time * 0.9f) * 1.5f); }
         MoveVillagers();
         if (panel != "") return;
@@ -1040,6 +1070,7 @@ public class Farm : MonoBehaviour
     }
     void Tap(Vector2 sp)
     {
+        if (TapPlace(sp)) return;
         RaycastHit hit;
         if (Physics.Raycast(cam.ScreenPointToRay(sp), out hit, 300f))
         {
@@ -1173,6 +1204,7 @@ public class Farm : MonoBehaviour
                 }
             }
         }
+        SideButtons(W, top0 + 48);
         if (panel != "") DrawPanel(W, H);
         if (Time.time < toastT) GUI.Box(new Rect(W / 2 - 150, top0 + 50, 300, 38), toast, sToast);
     }
@@ -1213,7 +1245,7 @@ public class Farm : MonoBehaviour
     // ---------- Geschenk-Codes ----------
     string codeInput = "", adminInput = "", lastCode = "";
     int genKind, genAmount = 100;
-    static readonly string[] GOODS = { "wheat", "corn", "carrot", "egg", "milk", "cfeed", "kfeed", "bread", "cream", "cheese" };
+    static readonly string[] GOODS = { "wheat", "corn", "carrot", "egg", "milk", "cfeed", "kfeed", "bread", "cream", "cheese", "honey", "apple", "juice", "wool" };
     bool IsAdmin { get { return PlayerPrefs.GetInt("sh_admin", 0) == 1; } }
     string GiftName(int kind, int amount)
     {
@@ -1315,7 +1347,7 @@ public class Farm : MonoBehaviour
                 var o = S.orders[i]; bool ok = o.it.TrueForAll(x => Has(x.k) >= x.n);
                 string txt = o.who + ": "; foreach (var x in o.it) txt += x.n + "× " + NAME[x.k] + " (" + Has(x.k) + ")  ";
                 if (Row(txt + "→ " + o.coins + " Münzen, " + o.xp + " EP", "Liefern", ok, 110))
-                { foreach (var x in o.it) Take(x.k, x.n); S.coins += o.coins; GainXP(o.xp); S.orders.RemoveAt(i); Commit(); break; }
+                { foreach (var x in o.it) Take(x.k, x.n); S.coins += o.coins; GainXP(o.xp); OnOrderDone(o); S.orders.RemoveAt(i); Commit(); break; }
             }
             if (GUILayout.Button("Ersten Auftrag ablehnen", sBtnSec, GUILayout.Height(38)) && S.orders.Count > 0) { S.orders.RemoveAt(0); Commit(); }
         }
@@ -1354,6 +1386,7 @@ public class Farm : MonoBehaviour
             if (!S.pasture) { if (Row("Kuhweide · ab Level 2", "200 Münzen", S.lv >= 2 && S.coins >= 200)) { S.coins -= 200; S.pasture = true; GainXP(3); Toast("Kuhweide gebaut!"); Commit(); } }
             else { int cc = Count("cow"), ccost = 120 + 40 * cc; if (Row("Kuh (" + cc + " von 6)", ccost + " Münzen", cc < 6 && S.coins >= ccost)) { S.coins -= ccost; S.animals.Add(new Animal { k = "cow" }); Commit(); } }
             if (!S.dairy && Row("Molkerei · ab Level 3", "150 Münzen", S.lv >= 3 && S.coins >= 150)) { S.coins -= 150; S.dairy = true; GainXP(3); Toast("Molkerei gebaut!"); Commit(); }
+            ShopExtra();
             GUILayout.Space(10);
             GUILayout.Label("<b>Gebiet erweitern</b>", sLbl);
             for (int i = 0; i < AREAS.Length; i++)
@@ -1363,6 +1396,7 @@ public class Farm : MonoBehaviour
                 if (Row(a.name + " · " + a.slots.Length + " Feldplätze · ab Level " + a.lv, a.cost + " Münzen", S.lv >= a.lv && S.coins >= a.cost)) BuyArea(i);
             }
         }
+        else if (PanelExtra(t)) { }
         else if (panel == "area")
         {
             var a = AREAS[panelIdx];
@@ -1399,9 +1433,12 @@ public class Farm : MonoBehaviour
         {
             GUILayout.Label("Menü", sBig);
             GUILayout.BeginHorizontal();
-            string[] tabs = { "Spiel", "Grafik", "Codes", "Hilfe" };
+            string[] tabs = { "Spiel", "Album", "Erfolge", "Grafik", "Codes", "Hilfe" };
             for (int i = 0; i < tabs.Length; i++)
-                if (GUILayout.Button(tabs[i], menuTab == i ? sBtn : sBtnSec, GUILayout.Height(40))) { menuTab = i; confirmReset = false; }
+            {
+                if (i == 3) { GUILayout.EndHorizontal(); GUILayout.BeginHorizontal(); }
+                if (GUILayout.Button(tabs[i], menuTab == i ? sBtn : sBtnSec, GUILayout.Height(38))) { menuTab = i; confirmReset = false; }
+            }
             GUILayout.EndHorizontal();
             GUILayout.Space(10);
             if (menuTab == 0)
@@ -1420,7 +1457,9 @@ public class Farm : MonoBehaviour
                     GUILayout.EndHorizontal();
                 }
             }
-            else if (menuTab == 1)
+            else if (menuTab == 1) AlbumTab();
+            else if (menuTab == 2) AchTab();
+            else if (menuTab == 3)
             {
                 string[] names = { "Akku sparen", "Hoch", "Ultra", "8K" };
                 string[] info = { "schont den Akku, für ältere Handys", "scharf und flüssig", "beste Schatten und Kanten", "höchste Auflösung, stärkste Kantenglättung, weiteste Schatten" };
@@ -1429,7 +1468,7 @@ public class Farm : MonoBehaviour
                 GUILayout.Space(6);
                 GUILayout.Label("<size=13>Auflösung " + Screen.width + " × " + Screen.height + " · " + SystemInfo.systemMemorySize + " MB Arbeitsspeicher</size>", sLbl);
             }
-            else if (menuTab == 2) CodesTab();
+            else if (menuTab == 4) CodesTab();
             else
             {
                 GUILayout.Label("<b>Steuerung</b>\n• Ein Finger ziehen: Hof verschieben\n• Zwei Finger auseinander/zusammen: zoomen\n• Zwei Finger im Kreis: Ansicht drehen\n• Antippen: Feld, Tier, Gebäude oder Bewohner", sLbl);
