@@ -104,6 +104,7 @@ public class Farm : MonoBehaviour
                 Destroy(tmp);
             }
         }
+        Creatures.MatMaker = (col, g) => M("#" + ColorUtility.ToHtmlStringRGB(col), g);
         quality = PlayerPrefs.GetInt("quality", 2);
         Load();
         SetupScene();
@@ -394,6 +395,42 @@ public class Farm : MonoBehaviour
         Sph(p, x + 0.33f, 0.52f, z + 0.09f, 0.04f, 0.015f, 0.05f, "#efe9de"); Sph(p, x + 0.33f, 0.52f, z - 0.09f, 0.04f, 0.015f, 0.05f, "#efe9de");
         if (milk) Cyl(p, x, z, 0.75f, 0.95f, 0.06f, "#ffffff", 0.6f);
     }
+    // Lebende Tiere: bleiben bestehen (laufen, picken, grasen), nur Ei/Milch-Anzeige wechselt
+    Transform animalRoot;
+    readonly List<ChickenFigure> hens = new List<ChickenFigure>();
+    readonly List<CowFigure> cows = new List<CowFigure>();
+    void SyncAnimals(long t, Vector2[] hs, Vector2[] cs)
+    {
+        if (animalRoot == null) { animalRoot = new GameObject("Tiere").transform; animalRoot.SetParent(world, false); }
+        int hc = Mathf.Min(Count("chicken"), 6), cc = S.pasture ? Mathf.Min(Count("cow"), 6) : 0;
+        string[] feathers = { "#f4efe6", "#a5592a", "#c98a4a", "#f4efe6", "#7a4a2a", "#e8dcc6" };
+        while (hens.Count > hc) { Destroy(hens[hens.Count - 1].gameObject); hens.RemoveAt(hens.Count - 1); }
+        while (cows.Count > cc) { Destroy(cows[cows.Count - 1].gameObject); cows.RemoveAt(cows.Count - 1); }
+        while (hens.Count < hc)
+        {
+            int i = hens.Count;
+            var h = ChickenFigure.Create(animalRoot, new Vector3(hs[i].x, 0, hs[i].y), 0.36f, 0.3f, C(feathers[i]));
+            var egg = Sph(h.transform, 0, 0.55f, 0, 0.06f, 0.08f, 0.06f, "#fbf1df", 0.4f); egg.name = "Bereit";
+            hens.Add(h);
+        }
+        while (cows.Count < cc)
+        {
+            int i = cows.Count;
+            var k = CowFigure.Create(animalRoot, new Vector3(cs[i].x, 0, cs[i].y), 1.0f, 0.55f, 17 + i * 31);
+            var milk = Cyl(k.transform, 0, 0, 0.8f, 1.0f, 0.06f, "#ffffff", 0.6f); milk.name = "Bereit";
+            cows.Add(k);
+        }
+        int hi = 0, ci = 0;
+        foreach (var a in S.animals)
+        {
+            bool ready = a.e > 0 && t >= a.e;
+            Transform who = null;
+            if (a.k == "chicken" && hi < hens.Count) who = hens[hi++].transform;
+            else if (a.k == "cow" && ci < cows.Count) who = cows[ci++].transform;
+            if (who != null) { var m = who.Find("Bereit"); if (m != null) m.gameObject.SetActive(ready); }
+        }
+    }
+
     void RefreshDynamic()
     {
         stateKey = StageKey();
@@ -416,13 +453,7 @@ public class Farm : MonoBehaviour
         }
         Vector2[] hs = { new Vector2(7.9f, 10.95f), new Vector2(8.45f, 11.35f), new Vector2(7.75f, 11.7f), new Vector2(8.5f, 12.2f), new Vector2(7.3f, 12.3f), new Vector2(6.65f, 12.15f) };
         Vector2[] cs = { new Vector2(15.3f, 12.4f), new Vector2(16.8f, 12.0f), new Vector2(15.6f, 13.6f), new Vector2(17.0f, 13.9f), new Vector2(16.2f, 14.5f), new Vector2(14.9f, 14.3f) };
-        int hi = 0, ci = 0;
-        foreach (var a in S.animals)
-        {
-            bool ready = a.e > 0 && t >= a.e;
-            if (a.k == "chicken" && hi < 6) { Chicken(dyn, hs[hi].x, hs[hi].y, ready); hi++; }
-            else if (a.k == "cow" && ci < 6 && S.pasture) { Cow(dyn, cs[ci].x, cs[ci].y, ready); ci++; }
-        }
+        SyncAnimals(t, hs, cs);
         if (S.mill.Exists(j => j.e <= t)) Sph(dyn, 11f, 2.2f, 11f, 0.18f, 0.18f, 0.18f, "#5cb83a", 0.5f);
         if (S.bakery.Exists(j => j.e <= t)) Sph(dyn, 13f, 2.2f, 11f, 0.18f, 0.18f, 0.18f, "#5cb83a", 0.5f);
         if (S.dairy && S.dairyQ.Exists(j => j.e <= t)) Sph(dyn, 7f, 2.2f, 15f, 0.18f, 0.18f, 0.18f, "#5cb83a", 0.5f);
@@ -449,16 +480,18 @@ public class Farm : MonoBehaviour
         {
             var v = VILL[i]; if (v.lv > S.lv) continue;
             var root = Group("Bewohner_" + v.id, world, "vill", i, new Vector3(0, 0.45f, 0), new Vector3(0.4f, 0.9f, 0.4f));
-            Cyl(root, -0.05f, 0, 0.02f, 0.32f, 0.033f, v.pants); Cyl(root, 0.05f, 0, 0.02f, 0.32f, 0.033f, v.pants);
-            Prim(PrimitiveType.Capsule, root, new Vector3(0, 0.48f, 0), new Vector3(0.22f, 0.2f, 0.18f), v.shirt);
-            Cyl(root, -0.13f, 0, 0.38f, 0.6f, 0.028f, v.shirt); Cyl(root, 0.13f, 0, 0.38f, 0.6f, 0.028f, v.shirt);
-            Sph(root, -0.13f, 0.36f, 0, 0.03f, 0.03f, 0.03f, v.skin); Sph(root, 0.13f, 0.36f, 0, 0.03f, 0.03f, 0.03f, v.skin);
-            Sph(root, 0, 0.74f, 0, 0.08f, 0.09f, 0.08f, v.skin);
-            Sph(root, 0, 0.79f, -0.01f, 0.085f, 0.06f, 0.085f, v.hair);
-            Sph(root, 0.03f, 0.75f, 0.075f, 0.01f, 0.012f, 0.006f, "#2a1a10"); Sph(root, -0.03f, 0.75f, 0.075f, 0.01f, 0.012f, 0.006f, "#2a1a10");
-            if (v.hat == "chef") { Cyl(root, 0, 0, 0.82f, 0.98f, 0.075f, "#ffffff"); Sph(root, 0, 1.0f, 0, 0.1f, 0.05f, 0.1f, "#ffffff"); }
-            else if (v.hat == "cap") { Sph(root, 0, 0.83f, 0, 0.085f, 0.05f, 0.085f, "#3e5a8a"); Box(root, -0.03f, 0.82f, 0.06f, 0.03f, 0.83f, 0.14f, "#3e5a8a"); }
-            else if (v.hat == "scarf") Sph(root, 0, 0.8f, -0.01f, 0.09f, 0.075f, 0.09f, "#e05a7a");
+            var look = new HumanLook
+            {
+                female = v.id == "hilde" || v.id == "lena",
+                skin = C(v.skin), hair = C(v.hair), shirt = C(v.shirt), pants = C(v.pants),
+                shoes = C("#3a2a1e"), eyes = Creatures.EyeColors[i % Creatures.EyeColors.Length],
+            };
+            look.height = look.female ? 1.66f : 1.8f;
+            if (v.id == "hilde") { look.hairStyle = 2; look.hat = "scarf"; look.hatColor = C("#e05a7a"); look.skirt = true; look.build = 1.05f; look.height = 1.6f; }
+            else if (v.id == "kurt") { look.hairStyle = 3; look.hat = "cap"; look.hatColor = C("#3e5a8a"); look.beard = true; look.build = 1.1f; }
+            else if (v.id == "lena") { look.hairStyle = 4; look.longSleeves = false; look.build = 0.92f; }
+            else if (v.id == "mario") { look.hat = "chef"; look.hatColor = C("#ffffff"); look.apron = true; look.apronColor = C("#ffffff"); look.beard = true; look.build = 1.12f; }
+            HumanFigure.Create(root, look, look.height * 0.55f);
             var mark = Sph(root, 0, 1.25f, 0, 0.09f, 0.09f, 0.09f, "#ffc42e", 0.5f); mark.name = "Wunsch";
             Vector3 p = walkPoints.Count > 0 ? walkPoints[rng.Next(walkPoints.Count)] : new Vector3(12, 0, 12);
             root.localPosition = p;
@@ -474,7 +507,7 @@ public class Farm : MonoBehaviour
             {
                 float k = (Time.time - w.t0) / (w.t1 - w.t0);
                 var pos = Vector3.Lerp(w.a, w.b, k);
-                pos.y = Mathf.Abs(Mathf.Sin(Time.time * 9f)) * 0.03f;
+                pos.y = 0f;
                 w.t.localPosition = pos;
             }
             else if (Time.time >= w.wait && walkPoints.Count > 0)
@@ -483,7 +516,7 @@ public class Farm : MonoBehaviour
                 float d = Vector3.Distance(w.t.localPosition, next);
                 if (d > 6f || d < 0.5f) { w.wait = Time.time + 0.3f; continue; }
                 w.a = new Vector3(w.t.localPosition.x, 0, w.t.localPosition.z); w.b = next;
-                w.t0 = Time.time; w.t1 = Time.time + d * 1.1f; w.wait = w.t1 + 3f + (float)rng.NextDouble() * 5f;
+                w.t0 = Time.time; w.t1 = Time.time + d * 2.8f; w.wait = w.t1 + 3f + (float)rng.NextDouble() * 5f;
                 var dir = w.b - w.a; if (dir.sqrMagnitude > 0.001f) w.t.localRotation = Quaternion.LookRotation(dir);
             }
             var mark = w.t.Find("Wunsch");
