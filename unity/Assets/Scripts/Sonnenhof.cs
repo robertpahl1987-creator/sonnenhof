@@ -673,7 +673,7 @@ public class Farm : MonoBehaviour
         }
         else if (Input.touchCount >= 2)
         {
-            // Zwei Finger: spreizen = näher ran, zusammen = weiter weg (zum Punkt zwischen den Fingern)
+            // Zwei Finger: spreizen = näher ran, zusammen = weiter weg (zum Punkt zwischen den Fingern), im Kreis = drehen
             moved = true; multi = true; glide = Vector3.zero;
             var a = Input.GetTouch(0); var b = Input.GetTouch(1);
             if (a.phase != TouchPhase.Began && b.phase != TouchPhase.Began)
@@ -684,6 +684,8 @@ public class Farm : MonoBehaviour
                 Vector3 g0, g1;
                 bool ok = Ground(m0, out g0);
                 if (d0 > 1f && d1 > 1f) { dist *= d0 / d1; UpdateCam(); }
+                // Drehen: Finger im Kreis bewegen dreht die Ansicht nach links/rechts
+                if (d0 > 40f && d1 > 40f) { yaw += Vector2.SignedAngle(pb - pa, b.position - a.position); UpdateCam(); }
                 if (ok && Ground(m1, out g1)) { target += g0 - g1; UpdateCam(); }
             }
         }
