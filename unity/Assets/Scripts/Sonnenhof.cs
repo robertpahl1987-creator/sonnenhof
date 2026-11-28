@@ -778,8 +778,9 @@ public class Farm : MonoBehaviour
         sBox = new GUIStyle(GUI.skin.box); sBox.normal.background = tCard; sBox.padding = new RectOffset(12, 12, 10, 10);
         sBtn = new GUIStyle(GUI.skin.button); sBtn.fontSize = 17; sBtn.fontStyle = FontStyle.Bold;
         sBtn.normal.background = tGold; sBtn.normal.textColor = ink; sBtn.hover.background = tGold; sBtn.hover.textColor = ink; sBtn.active.background = tGreen; sBtn.active.textColor = Color.white;
+        sBtn.richText = true;
         sBtnSec = new GUIStyle(sBtn); sBtnSec.normal.background = tSec; sBtnSec.hover.background = tSec;
-        sLbl = new GUIStyle(GUI.skin.label); sLbl.fontSize = 16; sLbl.normal.textColor = ink; sLbl.wordWrap = true;
+        sLbl = new GUIStyle(GUI.skin.label); sLbl.fontSize = 16; sLbl.normal.textColor = ink; sLbl.wordWrap = true; sLbl.richText = true;
         sBig = new GUIStyle(sLbl); sBig.fontSize = 22; sBig.fontStyle = FontStyle.Bold;
         sToast = new GUIStyle(GUI.skin.box); sToast.fontSize = 16; sToast.normal.background = tDark; sToast.normal.textColor = Color.white; sToast.wordWrap = true; sToast.alignment = TextAnchor.MiddleCenter;
     }
@@ -788,10 +789,14 @@ public class Farm : MonoBehaviour
         Styles(); float u = Ui(); GUI.matrix = Matrix4x4.Scale(new Vector3(u, u, 1)); float W = Screen.width / u, H = Screen.height / u;
         float top0 = (Screen.height - Screen.safeArea.yMax) / u + 8;
         guiRects.Clear();
-        var top = new Rect(8, top0, W - 16, 46); guiRects.Add(top);
+        // Obere Leiste: Münzen, Level mit Fortschritt, Scheune mit Füllstand, Menü
+        var top = new Rect(8, top0, W - 16, 58); guiRects.Add(top);
         GUI.Box(top, "", sBox);
-        GUI.Label(new Rect(20, top0 + 10, W - 110, 30), "Münzen " + S.coins + "   Level " + S.lv + " (" + S.xp + "/" + Need(S.lv) + ")   Scheune " + Used() + "/" + S.cap, sLbl);
-        if (GUI.Button(new Rect(W - 92, top0 + 6, 80, 34), "Grafik", sBtnSec)) panel = panel == "gfx" ? "" : "gfx";
+        float cw = (W - 16 - 100) / 3f;
+        Stat(new Rect(16, top0 + 6, cw - 8, 46), "Münzen", S.coins.ToString(), -1f);
+        Stat(new Rect(16 + cw, top0 + 6, cw - 8, 46), "Level " + S.lv, S.xp + "/" + Need(S.lv) + " EP", S.xp / (float)Mathf.Max(1, Need(S.lv)));
+        Stat(new Rect(16 + cw * 2, top0 + 6, cw - 8, 46), "Scheune", Used() + "/" + S.cap, Used() / (float)Mathf.Max(1, S.cap));
+        if (GUI.Button(new Rect(W - 96, top0 + 8, 82, 42), "Menü", panel == "menu" ? sBtn : sBtnSec)) { panel = panel == "menu" ? "" : "menu"; menuTab = 0; scroll = Vector2.zero; }
         var bar = new Rect(8, H - 74, W - 16, 66); guiRects.Add(bar); GUI.Box(bar, "", sBox);
         float bw = (W - 16 - 50) / 4;
         if (GUI.Button(new Rect(18, H - 64, bw, 46), "Aufträge", sBtn)) panel = panel == "orders" ? "" : "orders";
@@ -804,7 +809,18 @@ public class Farm : MonoBehaviour
             seed = SEEDS[i]; Toast("Saatgut: " + NAME[seed]);
         }
         if (panel != "") DrawPanel(W, H);
-        if (Time.time < toastT) GUI.Box(new Rect(W / 2 - 170, top0 + 56, 340, 46), toast, sToast);
+        if (Time.time < toastT) GUI.Box(new Rect(W / 2 - 170, top0 + 70, 340, 46), toast, sToast);
+    }
+    int menuTab; bool confirmReset;
+    void Stat(Rect r, string label, string value, float fill)
+    {
+        GUI.Label(new Rect(r.x, r.y, r.width, 18), "<size=12>" + label + "</size>", sLbl);
+        GUI.Label(new Rect(r.x, r.y + 14, r.width, 24), "<b>" + value + "</b>", sLbl);
+        if (fill >= 0f)
+        {
+            GUI.DrawTexture(new Rect(r.x, r.y + 39, r.width - 6, 5), tSec);
+            GUI.DrawTexture(new Rect(r.x, r.y + 39, (r.width - 6) * Mathf.Clamp01(fill), 5), fill > 0.9f && label == "Scheune" ? tDark : tGreen);
+        }
     }
     bool Row(string text, string btn, bool enabled = true, float bw = 150)
     {
@@ -869,8 +885,6 @@ public class Farm : MonoBehaviour
             if (!S.pasture) { if (Row("Kuhweide · ab Level 2", "200 Münzen", S.lv >= 2 && S.coins >= 200)) { S.coins -= 200; S.pasture = true; GainXP(3); Toast("Kuhweide gebaut!"); Commit(); } }
             else { int cc = Count("cow"), ccost = 120 + 40 * cc; if (Row("Kuh (" + cc + " von 6)", ccost + " Münzen", cc < 6 && S.coins >= ccost)) { S.coins -= ccost; S.animals.Add(new Animal { k = "cow" }); Commit(); } }
             if (!S.dairy && Row("Molkerei · ab Level 3", "150 Münzen", S.lv >= 3 && S.coins >= 150)) { S.coins -= 150; S.dairy = true; GainXP(3); Toast("Molkerei gebaut!"); Commit(); }
-            GUILayout.Space(8);
-            if (GUILayout.Button("Neues Spiel", sBtnSec, GUILayout.Height(38))) panel = "reset";
         }
         else if (panel == "reset")
         {
@@ -891,15 +905,49 @@ public class Farm : MonoBehaviour
                 { foreach (var x in w.it) Take(x.k, x.n); S.coins += w.coins; GainXP(w.xp); w.hearts++; w.done = true; w.next = Now() + 180000; Toast(v.name + " freut sich!"); Commit(); }
             }
         }
-        else if (panel == "gfx")
+        else if (panel == "menu")
         {
-            GUILayout.Label("Grafik", sBig);
-            string[] names = { "Akku sparen", "Hoch", "Ultra", "8K (stärkste Kantenglättung, weiteste Schatten)" };
-            for (int i = 0; i < 4; i++)
-                if (GUILayout.Button((quality == i ? "● " : "○ ") + names[i], quality == i ? sBtn : sBtnSec, GUILayout.Height(42))) { quality = i; ApplyQuality(); Toast("Grafik: " + names[i]); }
+            GUILayout.Label("Menü", sBig);
+            GUILayout.BeginHorizontal();
+            string[] tabs = { "Spiel", "Grafik", "Hilfe" };
+            for (int i = 0; i < tabs.Length; i++)
+                if (GUILayout.Button(tabs[i], menuTab == i ? sBtn : sBtnSec, GUILayout.Height(40))) { menuTab = i; confirmReset = false; }
+            GUILayout.EndHorizontal();
+            GUILayout.Space(10);
+            if (menuTab == 0)
+            {
+                GUILayout.Label("Hof von Level " + S.lv + " · " + S.fields.Count + " Felder · " + S.animals.Count + " Tiere", sLbl);
+                if (GUILayout.Button("Jetzt speichern", sBtn, GUILayout.Height(44))) { Save(); Toast("Gespeichert."); }
+                GUILayout.Label("<size=13>Das Spiel speichert außerdem automatisch.</size>", sLbl);
+                GUILayout.Space(14);
+                if (!confirmReset) { if (GUILayout.Button("Neues Spiel", sBtnSec, GUILayout.Height(40))) confirmReset = true; }
+                else
+                {
+                    GUILayout.Label("Wirklich neu anfangen? Dein Hof wird gelöscht – das kann man nicht rückgängig machen.", sLbl);
+                    GUILayout.BeginHorizontal();
+                    if (GUILayout.Button("Ja, neu anfangen", sBtn, GUILayout.Height(44))) { PlayerPrefs.DeleteKey("sonnenhof"); S = null; Load(); SpawnVillagers(); RebuildOptional(); Commit(); panel = ""; confirmReset = false; }
+                    if (GUILayout.Button("Abbrechen", sBtnSec, GUILayout.Height(44))) confirmReset = false;
+                    GUILayout.EndHorizontal();
+                }
+            }
+            else if (menuTab == 1)
+            {
+                string[] names = { "Akku sparen", "Hoch", "Ultra", "8K" };
+                string[] info = { "schont den Akku, für ältere Handys", "scharf und flüssig", "beste Schatten und Kanten", "höchste Auflösung, stärkste Kantenglättung, weiteste Schatten" };
+                for (int i = 0; i < 4; i++)
+                    if (GUILayout.Button((quality == i ? "● " : "○ ") + names[i] + "\n<size=12>" + info[i] + "</size>", quality == i ? sBtn : sBtnSec, GUILayout.Height(54))) { quality = i; ApplyQuality(); Toast("Grafik: " + names[i]); }
+                GUILayout.Space(6);
+                GUILayout.Label("<size=13>Auflösung " + Screen.width + " × " + Screen.height + " · " + SystemInfo.systemMemorySize + " MB Arbeitsspeicher</size>", sLbl);
+            }
+            else
+            {
+                GUILayout.Label("<b>Steuerung</b>\n• Ein Finger ziehen: Hof verschieben\n• Zwei Finger auseinander/zusammen: zoomen\n• Zwei Finger im Kreis: Ansicht drehen\n• Antippen: Feld, Tier, Gebäude oder Bewohner", sLbl);
+                GUILayout.Space(8);
+                GUILayout.Label("<b>Tipps</b>\n• Unten rechts wählst du das Saatgut, dann leere Felder antippen.\n• Tiere brauchen Futter aus der Futtermühle.\n• Bewohner mit gelbem Punkt haben einen Wunsch.", sLbl);
+            }
         }
         GUILayout.EndScrollView();
-        if (GUILayout.Button("Schließen", sBtn, GUILayout.Height(44))) panel = "";
         GUILayout.EndArea();
+        if (GUI.Button(new Rect(r.xMax - 52, r.y + 8, 42, 38), "X", sBtnSec)) { panel = ""; confirmReset = false; }
     }
 }
