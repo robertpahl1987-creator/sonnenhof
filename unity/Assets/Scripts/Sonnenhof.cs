@@ -70,6 +70,7 @@ public class Farm : MonoBehaviour
     SaveData S;
     Camera cam; Light sun;
     Transform world, opt, dyn, sails, boat;
+    List<Vector3> chimneys = new List<Vector3>();
     Material baseMat;
     readonly Dictionary<string, Material> mats = new Dictionary<string, Material>();
     float yaw = 45f, pitch = 38f, dist = 20f;
@@ -128,21 +129,34 @@ public class Farm : MonoBehaviour
 
         sun = new GameObject("Sonne").AddComponent<Light>();
         sun.type = LightType.Directional;
-        sun.color = new Color(1f, 0.95f, 0.84f);
-        sun.intensity = 1.15f;
+        // Warmes Nachmittagslicht mit längeren, weichen Schatten
+        sun.color = new Color(1f, 0.92f, 0.78f);
+        sun.intensity = 1.3f;
         sun.shadows = LightShadows.Soft;
-        sun.shadowStrength = 0.78f;
+        sun.shadowStrength = 0.72f;
         sun.shadowBias = 0.03f; sun.shadowNormalBias = 0.3f;
-        sun.transform.rotation = Quaternion.Euler(48f, -35f, 0f);
+        sun.transform.rotation = Quaternion.Euler(36f, -42f, 0f);
+        // schwaches Gegenlicht (Himmel), damit Schattenseiten nicht flach wirken
+        var fill = new GameObject("Himmelslicht").AddComponent<Light>();
+        fill.type = LightType.Directional; fill.color = new Color(0.62f, 0.74f, 0.95f); fill.intensity = 0.22f;
+        fill.shadows = LightShadows.None; fill.transform.rotation = Quaternion.Euler(30f, 140f, 0f);
 
+        var sky = Resources.Load<Material>("SonnenhofSky");
+        if (sky != null)
+        {
+            sky = new Material(sky);
+            RenderSettings.skybox = sky;
+            cam.clearFlags = CameraClearFlags.Skybox;
+            RenderSettings.sun = sun;
+        }
         RenderSettings.ambientMode = AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = new Color(0.62f, 0.72f, 0.86f);
-        RenderSettings.ambientEquatorColor = new Color(0.5f, 0.55f, 0.5f);
-        RenderSettings.ambientGroundColor = new Color(0.3f, 0.28f, 0.22f);
+        RenderSettings.ambientSkyColor = new Color(0.56f, 0.66f, 0.82f);
+        RenderSettings.ambientEquatorColor = new Color(0.46f, 0.48f, 0.42f);
+        RenderSettings.ambientGroundColor = new Color(0.24f, 0.21f, 0.16f);
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.Linear;
-        RenderSettings.fogColor = new Color(0.7f, 0.84f, 0.94f);
-        RenderSettings.fogStartDistance = 40f; RenderSettings.fogEndDistance = 120f;
+        RenderSettings.fogColor = new Color(0.74f, 0.82f, 0.88f);
+        RenderSettings.fogStartDistance = 35f; RenderSettings.fogEndDistance = 140f;
         UpdateCam();
     }
 
@@ -174,7 +188,21 @@ public class Farm : MonoBehaviour
         Material m;
         if (mats.TryGetValue(key, out m)) return m;
         m = new Material(baseMat);
-        m.color = C(hex);
+        var kind = Look.KindOf(hex);
+        Color col = Look.Natural(C(hex), kind);
+        if (kind != Look.Kind.None && quality > 0)
+        {
+            // Oberfläche mit Struktur; farbige Texturen (Gras, Erde, Wasser …) nur leicht tönen
+            m.mainTexture = Look.Texture(kind);
+            float tile = 1f / Look.Tile(kind);
+            m.mainTextureScale = new Vector2(tile, tile);
+            if (Look.Colored(kind)) col = Color.Lerp(Color.white, col, 0.25f) * 1.05f;
+            else col *= 1.12f;
+            if (kind == Look.Kind.Water) gloss = 0.92f;
+            if (kind == Look.Kind.Roof) gloss = 0.18f;
+        }
+        col.a = 1f;
+        m.color = col;
         m.SetFloat("_Glossiness", gloss);
         mats[key] = m; return m;
     }
@@ -183,6 +211,7 @@ public class Farm : MonoBehaviour
         var g = GameObject.CreatePrimitive(t);
         g.transform.SetParent(p, false);
         g.transform.localPosition = pos; g.transform.localScale = scale;
+        if (t == PrimitiveType.Cube) g.GetComponent<MeshFilter>().sharedMesh = Look.Cube(scale);
         g.GetComponent<Renderer>().sharedMaterial = M(hex, gloss);
         if (!keepCollider) Destroy(g.GetComponent<Collider>());
         return g;
@@ -198,12 +227,16 @@ public class Farm : MonoBehaviour
     void Roof(Transform p, float x0, float x1, float z0, float z1, float y, float h, string roofHex, string wallHex)
     {
         float o = 0.14f, zm = (z0 + z1) / 2;
-        var v = new List<Vector3>(); var n = new List<Vector3>(); var t0 = new List<int>(); var t1 = new List<int>();
+        var v = new List<Vector3>(); var n = new List<Vector3>(); var t0 = new List<int>(); var t1 = new List<int>(); var uvs = new List<Vector2>();
+        float yb = y - 0.05f, slope = Mathf.Sqrt(h * h + (zm - z0 + o) * (zm - z0 + o)) / Mathf.Max(0.01f, h + 0.05f);
+        Func<Vector3, Vector3, Vector2> UV = (q, nn) => Mathf.Abs(nn.x) > 0.5f ? new Vector2(q.z, q.y) : new Vector2(q.x, (h - (q.y - yb)) * slope);
         Action<List<int>, Vector3, Vector3, Vector3> tri = (t, a, b, c) =>
         {
             Vector3 nn = Vector3.Cross(b - a, c - a).normalized; int i = v.Count;
             v.Add(a); v.Add(b); v.Add(c); n.Add(nn); n.Add(nn); n.Add(nn); t.Add(i); t.Add(i + 1); t.Add(i + 2);
+            uvs.Add(UV(a, nn)); uvs.Add(UV(b, nn)); uvs.Add(UV(c, nn));
             i = v.Count; v.Add(a); v.Add(c); v.Add(b); n.Add(-nn); n.Add(-nn); n.Add(-nn); t.Add(i); t.Add(i + 1); t.Add(i + 2);
+            uvs.Add(UV(a, nn)); uvs.Add(UV(c, nn)); uvs.Add(UV(b, nn));
         };
         Vector3 R0 = new Vector3(x0 - o, y + h, zm), R1 = new Vector3(x1 + o, y + h, zm);
         Vector3 F0 = new Vector3(x0 - o, y - 0.05f, z1 + o), F1 = new Vector3(x1 + o, y - 0.05f, z1 + o);
@@ -211,7 +244,7 @@ public class Farm : MonoBehaviour
         tri(t0, F0, F1, R1); tri(t0, F0, R1, R0); tri(t0, B0, R1, B1); tri(t0, B0, R0, R1);
         tri(t1, new Vector3(x0, y, z0), new Vector3(x0, y, z1), new Vector3(x0, y + h - 0.02f, zm));
         tri(t1, new Vector3(x1, y, z0), new Vector3(x1, y, z1), new Vector3(x1, y + h - 0.02f, zm));
-        var mesh = new Mesh(); mesh.SetVertices(v); mesh.SetNormals(n); mesh.subMeshCount = 2;
+        var mesh = new Mesh(); mesh.SetVertices(v); mesh.SetNormals(n); mesh.SetUVs(0, uvs); mesh.subMeshCount = 2;
         mesh.SetTriangles(t0, 0); mesh.SetTriangles(t1, 1); mesh.RecalculateBounds();
         var g = new GameObject("Dach"); g.transform.SetParent(p, false);
         g.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -219,11 +252,25 @@ public class Farm : MonoBehaviour
     }
     void Window(Transform p, float x0, float x1, float y0, float y1, float z, bool onX)
     {
+        float sw = (x1 - x0) * 0.45f;
+        if (!onX)
+        {
+            Box(p, x0 - 0.05f, y0 - 0.06f, z, x1 + 0.05f, y0 - 0.025f, z + 0.07f, "#d8d0c4");           // Fensterbank
+            Box(p, x0 - 0.03f - sw, y0, z + 0.01f, x0 - 0.03f, y1, z + 0.035f, "#3f6b4a");               // Läden
+            Box(p, x1 + 0.03f, y0, z + 0.01f, x1 + 0.03f + sw, y1, z + 0.035f, "#3f6b4a");
+        }
+        else Box(p, z, y0 - 0.06f, x0 - 0.05f, z + 0.07f, y0 - 0.025f, x1 + 0.05f, "#d8d0c4");
         if (!onX) { Box(p, x0 - 0.03f, y0 - 0.03f, z, x1 + 0.03f, y1 + 0.03f, z + 0.025f, "#ffffff"); Box(p, x0, y0, z + 0.02f, x1, y1, z + 0.035f, "#8fc8ea", 0.85f); }
         else { Box(p, z, y0 - 0.03f, x0 - 0.03f, z + 0.025f, y1 + 0.03f, x1 + 0.03f, "#ffffff"); Box(p, z + 0.02f, y0, x0, z + 0.035f, y1, x1, "#8fc8ea", 0.85f); }
     }
     void House(Transform p, float X, float Z, float a0, float a1, float b0, float b1, float h, float rh, string wall, string roof, bool chimney)
     {
+        // Steinsockel, Eckbalken, Fensterbänke und Fensterläden geben dem Haus Tiefe
+        Box(p, X + a0 - 0.04f, 0, Z + b0 - 0.04f, X + a1 + 0.04f, 0.14f, Z + b1 + 0.04f, "#a8a29a");
+        foreach (var c in new[] { new Vector2(a0, b0), new Vector2(a1, b0), new Vector2(a0, b1), new Vector2(a1, b1) })
+            Box(p, X + c.x - 0.035f, 0.14f, Z + c.y - 0.035f, X + c.x + 0.035f, h, Z + c.y + 0.035f, "#6e4a2a");
+        Box(p, X + a0 - 0.02f, h - 0.06f, Z + b1, X + a1 + 0.02f, h, Z + b1 + 0.03f, "#6e4a2a");
+        if (chimneys != null && chimney) chimneys.Add(new Vector3(X + a1 - 0.49f, h + rh + 0.3f, Z + b0 + 0.41f));
         Box(p, X + a0, 0, Z + b0, X + a1, h, Z + b1, wall);
         Roof(p, X + a0, X + a1, Z + b0, Z + b1, h, rh, roof, wall);
         float am = (a0 + a1) / 2;
@@ -256,10 +303,17 @@ public class Farm : MonoBehaviour
             for (int i = 0; i < 3; i++) Prim(PrimitiveType.Capsule, p, new Vector3(x, (0.55f + i * 0.38f) * s, z), new Vector3((0.85f - i * 0.2f) * s, 0.45f * s, (0.85f - i * 0.2f) * s), i == 0 ? "#2f7a2a" : i == 1 ? "#3a8a30" : "#4a9a38");
             return;
         }
-        Cyl(p, x, z, 0, 0.65f * s, 0.08f * s, "#7a5230");
-        Sph(p, x, 1.0f * s, z, 0.46f * s, 0.42f * s, 0.46f * s, "#4f9e35");
-        Sph(p, x - 0.26f * s, 0.8f * s, z + 0.12f * s, 0.3f * s, 0.28f * s, 0.3f * s, "#5aaa3c");
-        Sph(p, x + 0.24f * s, 0.82f * s, z - 0.1f * s, 0.3f * s, 0.28f * s, 0.3f * s, "#468f30");
+        Cyl(p, x, z, 0, 0.7f * s, 0.07f * s, "#7a5230");
+        // Krone aus mehreren unregelmäßigen Laubballen in drei Grüntönen
+        string[] g = { "#4f9e35", "#5aaa3c", "#468f30" };
+        int seedT = Mathf.RoundToInt(x * 13 + z * 7);
+        for (int i = 0; i < 6; i++)
+        {
+            float a = i * 1.05f + Hash(seedT, i) * 0.8f, r = i == 0 ? 0f : 0.22f + Hash(i, seedT) * 0.12f;
+            float yy = (0.95f + (i == 0 ? 0.12f : Hash(seedT + 1, i) * 0.25f - 0.1f)) * s;
+            float rr = (i == 0 ? 0.42f : 0.26f + Hash(seedT + 2, i) * 0.1f) * s;
+            Sph(p, x + Mathf.Cos(a) * r * s, yy, z + Mathf.Sin(a) * r * s, rr, rr * 0.88f, rr, g[(i + seedT) % 3]);
+        }
     }
     Transform Group(string name, Transform parent, string kind = null, int idx = 0, Vector3 colCenter = default(Vector3), Vector3 colSize = default(Vector3))
     {
@@ -273,6 +327,164 @@ public class Farm : MonoBehaviour
     }
     static float Hash(int a, int b) { float x = Mathf.Sin(a * 127.1f + b * 311.7f) * 43758.5453f; return x - Mathf.Floor(x); }
 
+    // ---------- Wege, Pflanzen, Leben ----------
+    void Path(Transform p, Vector2 a, Vector2 b)
+    {
+        float len = Vector2.Distance(a, b); int n = Mathf.CeilToInt(len / 0.5f);
+        for (int i = 0; i <= n; i++)
+        {
+            var q = Vector2.Lerp(a, b, i / (float)n);
+            float w = 0.32f + Hash(Mathf.RoundToInt(q.x * 10), Mathf.RoundToInt(q.y * 10)) * 0.14f;
+            var g = Box(p, q.x - w, -0.01f, q.y - w, q.x + w, 0.012f, q.y + w, "#9c7a52");
+            g.transform.localRotation = Quaternion.Euler(0, Hash(i, n) * 90f, 0);
+        }
+    }
+
+    void Decorate(Transform stat)
+    {
+        // Büsche entlang der Gebäude und am Waldrand
+        var bushes = new[] { new Vector2(6.2f, 9.0f), new Vector2(8.8f, 6.3f), new Vector2(9.6f, 9.3f), new Vector2(13.4f, 6.4f), new Vector2(16.6f, 6.2f),
+                             new Vector2(5.6f, 13.5f), new Vector2(17.8f, 9.6f), new Vector2(9.4f, 16.9f), new Vector2(13.8f, 17.4f), new Vector2(17.6f, 16.8f) };
+        foreach (var b in bushes)
+            for (int i = 0; i < 3; i++)
+                Sph(stat, b.x + (i - 1) * 0.18f, 0.16f + Hash(i, (int)b.x) * 0.05f, b.y + Hash((int)b.y, i) * 0.14f, 0.2f, 0.17f, 0.2f, i == 1 ? "#468f30" : "#4f9e35");
+        // Blumenbeete und einzelne Wildblumen
+        string[] flower = { "#e64b5c", "#f5d33b", "#f3f0ea", "#8a5fd1", "#ff8a3d" };
+        for (int i = 0; i < 160; i++)
+        {
+            float x = 4f + Hash(i, 71) * 17f, z = 4f + Hash(73, i) * 17f;
+            if (x > 6 && x < 18 && z > 6 && z < 18 && !(x < 7 || z > 17 || x > 17)) continue;
+            Cyl(stat, x, z, 0, 0.12f, 0.008f, "#3f7a2a");
+            Sph(stat, x, 0.13f, z, 0.035f, 0.025f, 0.035f, flower[i % flower.Length], 0.2f);
+        }
+        // Heuballen und Holzstapel beleben den Hof
+        foreach (var hb in new[] { new Vector2(13.2f, 8.9f), new Vector2(13.6f, 8.6f) })
+        { var c = Cyl(stat, hb.x, hb.y, 0, 0.4f, 0.22f, "#e8c56a"); c.transform.localRotation = Quaternion.Euler(0, 0, 90); c.transform.localPosition = new Vector3(hb.x, 0.22f, hb.y); }
+        for (int i = 0; i < 4; i++) { var l = Cyl(stat, 9.2f, 6.6f + i * 0.13f, 0, 0.6f, 0.06f, "#8a5a30"); l.transform.localRotation = Quaternion.Euler(0, 0, 90); l.transform.localPosition = new Vector3(9.2f, 0.06f + (i % 2) * 0.1f, 6.6f + i * 0.13f); }
+        // Feldsteine
+        for (int i = 0; i < 18; i++) { float x = 3f + Hash(i, 5) * 19f, z = 3f + Hash(5, i) * 19f; if (x > 6 && x < 18 && z > 6 && z < 18) continue; Sph(stat, x, 0.04f, z, 0.08f + Hash(i, 9) * 0.1f, 0.06f, 0.07f + Hash(9, i) * 0.08f, "#a8a29a"); }
+
+        // Grashalme als ein einziges Netz (Menge je nach Grafikstufe)
+        int count = new[] { 0, 2500, 5000, 8000 }[Mathf.Clamp(quality, 0, 3)];
+        if (count > 0)
+        {
+            var pts = new List<Vector3>();
+            int tries = 0;
+            while (pts.Count < count && tries++ < count * 4)
+            {
+                float x = -6f + Hash(tries, 11) * 29.5f, z = -6f + Hash(13, tries) * 34f;
+                bool inYard = x > 5.8f && x < 18.2f && z > 5.8f && z < 18.2f;
+                if (inYard && Hash(tries, 17) > 0.25f) continue;           // im Hof nur wenig Gras
+                if (Blocked(x, z)) continue;
+                pts.Add(new Vector3(x, 0, z));
+            }
+            var gm = new GameObject("Gras"); gm.transform.SetParent(world, false);
+            gm.AddComponent<MeshFilter>().sharedMesh = Look.Grass(pts, 7);
+            var mr = gm.AddComponent<MeshRenderer>();
+            var mat = new Material(baseMat); mat.mainTexture = Look.GrassBlades(); mat.color = Color.white; mat.SetFloat("_Glossiness", 0.05f);
+            mr.sharedMaterial = mat; mr.shadowCastingMode = ShadowCastingMode.Off;
+        }
+    }
+
+    /// Gebäude, Felder und Wege bekommen kein Gras
+    bool Blocked(float x, float z)
+    {
+        Rect[] r = { new Rect(5.9f, 5.9f, 3f, 3f), new Rect(9.9f, 6.5f, 3.2f, 2.6f), new Rect(13.9f, 6f, 2.2f, 4.2f), new Rect(5.9f, 9.9f, 3.2f, 3.2f),
+                     new Rect(9.9f, 9.9f, 4.2f, 2.2f), new Rect(13.9f, 10.9f, 4.2f, 4.2f), new Rect(5.9f, 13.9f, 2.2f, 2.2f), new Rect(23.4f, -30f, 60f, 90f) };
+        foreach (var q in r) if (q.Contains(new Vector2(x, z))) return true;
+        foreach (var f in FIELD_SLOTS) if (x > f.x - 0.1f && x < f.x + 1.1f && z > f.y - 0.1f && z < f.y + 1.1f) return true;
+        return false;
+    }
+
+    // Belebte Welt: Schmetterlinge, Vögel, Rauch aus den Schornsteinen, Enten, Wellen
+    readonly List<Transform> butterflies = new List<Transform>(), birds = new List<Transform>(), puffs = new List<Transform>(), ducks = new List<Transform>();
+    Material waterMat;
+    void SpawnLife()
+    {
+        var life = new GameObject("Leben").transform; life.SetParent(world, false);
+        string[] wing = { "#f5d33b", "#ffffff", "#ff8a3d", "#8fb8ff" };
+        for (int i = 0; i < 8; i++)
+        {
+            var b = new GameObject("Schmetterling").transform; b.SetParent(life, false);
+            for (int s = -1; s <= 1; s += 2)
+            {
+                var w = new GameObject("Fluegel").transform; w.SetParent(b, false);
+                var q = Box(w, 0, -0.002f, -0.03f, 0.07f * s, 0.002f, 0.03f, wing[i % wing.Length], 0.3f);
+                q.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            }
+            butterflies.Add(b);
+        }
+        for (int i = 0; i < 5; i++)
+        {
+            var b = new GameObject("Vogel").transform; b.SetParent(life, false);
+            for (int s = -1; s <= 1; s += 2)
+            {
+                var w = new GameObject("Fluegel").transform; w.SetParent(b, false);
+                Box(w, 0, -0.01f, -0.05f, 0.28f * s, 0.01f, 0.05f, "#3a3a40");
+            }
+            Sph(b, 0, 0, 0, 0.05f, 0.04f, 0.09f, "#3a3a40");
+            birds.Add(b);
+        }
+        for (int i = 0; i < 12; i++)
+        {
+            var pf = Sph(life, 0, -10, 0, 0.12f, 0.12f, 0.12f, "#d8d8d4", 0.05f).transform;
+            pf.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            puffs.Add(pf);
+        }
+        for (int i = 0; i < 3; i++)
+        {
+            var d = new GameObject("Ente").transform; d.SetParent(life, false);
+            Sph(d, 0, 0.06f, 0, 0.13f, 0.08f, 0.09f, i == 0 ? "#6b5a3a" : "#f3f0ea");
+            Sph(d, 0.12f, 0.16f, 0, 0.06f, 0.06f, 0.055f, i == 0 ? "#2f6b3a" : "#f3f0ea");
+            Sph(d, 0.18f, 0.15f, 0, 0.035f, 0.015f, 0.025f, "#f0a020");
+            ducks.Add(d);
+        }
+        foreach (var r in world.GetComponentsInChildren<Renderer>())
+            if (r.sharedMaterial != null && r.sharedMaterial == M("#2f95c8", 0.9f)) { waterMat = r.sharedMaterial; break; }
+    }
+
+    void UpdateLife()
+    {
+        float t = Time.time;
+        for (int i = 0; i < butterflies.Count; i++)
+        {
+            var b = butterflies[i];
+            float k = i * 1.7f, cx = 7f + (i % 4) * 3.2f, cz = 7f + (i / 4) * 6f;
+            b.localPosition = new Vector3(cx + Mathf.Sin(t * 0.35f + k) * 2.2f + Mathf.Sin(t * 1.3f + k) * 0.3f,
+                                         0.45f + Mathf.Abs(Mathf.Sin(t * 2.1f + k)) * 0.35f,
+                                         cz + Mathf.Cos(t * 0.29f + k) * 2.2f);
+            b.localRotation = Quaternion.Euler(0, -(t * 0.35f + k) * Mathf.Rad2Deg, 0);
+            float flap = Mathf.Sin(t * 18f + k) * 60f;
+            b.GetChild(0).localRotation = Quaternion.Euler(0, 0, flap); b.GetChild(1).localRotation = Quaternion.Euler(0, 0, -flap);
+        }
+        for (int i = 0; i < birds.Count; i++)
+        {
+            var b = birds[i];
+            float a = t * 0.18f + i * 1.25f, r = 14f + i * 2f;
+            b.localPosition = new Vector3(12f + Mathf.Cos(a) * r, 7f + i * 0.6f + Mathf.Sin(t * 0.5f + i) * 0.5f, 12f + Mathf.Sin(a) * r);
+            b.localRotation = Quaternion.Euler(0, -a * Mathf.Rad2Deg, Mathf.Sin(t + i) * 10f);
+            float flap = Mathf.Sin(t * 6f + i) * 30f;
+            b.GetChild(0).localRotation = Quaternion.Euler(0, 0, flap); b.GetChild(1).localRotation = Quaternion.Euler(0, 0, -flap);
+        }
+        if (chimneys.Count > 0)
+            for (int i = 0; i < puffs.Count; i++)
+            {
+                var c = chimneys[i % chimneys.Count];
+                float ph = (t * 0.25f + i / (float)puffs.Count) % 1f;
+                puffs[i].localPosition = c + new Vector3(ph * 0.6f + Mathf.Sin(t + i) * 0.05f, ph * 1.6f, ph * 0.2f);
+                float sc = Mathf.Sin(ph * Mathf.PI) * (0.12f + ph * 0.25f);
+                puffs[i].localScale = new Vector3(sc, sc, sc);
+            }
+        for (int i = 0; i < ducks.Count; i++)
+        {
+            float a = t * 0.05f + i * 2.1f;
+            var d = ducks[i];
+            d.localPosition = new Vector3(30f + Mathf.Cos(a) * (3f + i), -0.18f + Mathf.Sin(t * 1.5f + i) * 0.015f, 8f + i * 3f + Mathf.Sin(a) * 2f);
+            d.localRotation = Quaternion.Euler(0, -a * Mathf.Rad2Deg - 90f, 0);
+        }
+        if (waterMat != null) waterMat.mainTextureOffset = new Vector2(t * 0.004f, t * 0.0025f);
+    }
+
     // ---------- Feste Welt ----------
     void BuildWorld()
     {
@@ -281,13 +493,13 @@ public class Farm : MonoBehaviour
         Box(stat, -20, -0.5f, -20, 24, 0, 44, "#4a8a30");
         Box(stat, 24, -0.5f, -20, 70, -0.18f, 44, "#2f95c8", 0.9f);
         Box(stat, 23.9f, -0.5f, -4, 24.9f, -0.04f, 28, "#f0d9a0");
+        // Hof: durchgehende Wiese mit Struktur statt Schachbrett, dazu Trampelpfade
         for (int x = 6; x < 18; x++) for (int z = 6; z < 18; z++)
-        {
-            float k = 0.92f + Hash(x, z) * 0.14f;
-            var col = "#" + ColorUtility.ToHtmlStringRGB(new Color(0.55f * k, 0.8f * k, 0.34f * k));
-            Box(stat, x, -0.04f, z, x + 1, 0.0f, z + 1, col, 0.05f);
             if (Hash(z, x) < 0.35f) walkPoints.Add(new Vector3(x + 0.5f, 0, z + 0.5f));
-        }
+        Path(stat, new Vector2(8.6f, 8.4f), new Vector2(11.2f, 9.0f));
+        Path(stat, new Vector2(11.2f, 9.0f), new Vector2(15.0f, 7.2f));
+        Path(stat, new Vector2(11.2f, 9.0f), new Vector2(11.2f, 12.0f));
+        Path(stat, new Vector2(15.0f, 9.2f), new Vector2(23.8f, 12.0f));
         for (int x = 2; x < 22; x++) for (int z = 2; z < 22; z++)
         {
             if (x >= 6 && x < 18 && z >= 6 && z < 18) continue;
@@ -332,8 +544,10 @@ public class Farm : MonoBehaviour
         Box(boat, -1.15f, 0.35f, -0.36f, 1.15f, 0.4f, 0.36f, "#c8925a");
         Cyl(boat, 0, 0, 0.35f, 2.4f, 0.04f, "#7a5230");
         Box(boat, 0.05f, 0.7f, -0.01f, 0.9f, 2.2f, 0.01f, "#fffaf0");
+        Decorate(stat);
         StaticBatchingUtility.Combine(stat.gameObject);
         dyn = new GameObject("Lebendig").transform;
+        SpawnLife();
     }
 
     // ---------- Kaufbare Teile: Felder, Kuhweide, Molkerei ----------
@@ -681,6 +895,7 @@ public class Farm : MonoBehaviour
     void Update()
     {
         if (sails != null) sails.localRotation = Quaternion.Euler(Time.time * 40f, 0, 0);
+        UpdateLife();
         if (boat != null) { boat.localPosition = new Vector3(28.2f, Mathf.Sin(Time.time * 1.3f) * 0.05f, 12f); boat.localRotation = Quaternion.Euler(Mathf.Sin(Time.time * 1.1f) * 2.5f, 0, Mathf.Sin(Time.time * 0.9f) * 1.5f); }
         MoveVillagers();
         if (panel != "") return;

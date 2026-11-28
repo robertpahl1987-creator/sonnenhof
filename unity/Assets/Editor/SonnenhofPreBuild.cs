@@ -29,11 +29,28 @@ public class SonnenhofPreBuild : IPreprocessBuildWithReport
     {
         Directory.CreateDirectory(Dir);
         AssetDatabase.Refresh();
-        if (AssetDatabase.LoadAssetAtPath<Material>(PathMat) != null) return;
-        var sh = Shader.Find("Standard");
-        if (sh == null) { Debug.LogError("Sonnenhof: Standard-Shader nicht gefunden"); return; }
-        var m = new Material(sh) { enableInstancing = true };
-        AssetDatabase.CreateAsset(m, PathMat);
+        if (AssetDatabase.LoadAssetAtPath<Material>(PathMat) == null)
+        {
+            var sh = Shader.Find("Standard");
+            if (sh == null) Debug.LogError("Sonnenhof: Standard-Shader nicht gefunden");
+            else AssetDatabase.CreateAsset(new Material(sh) { enableInstancing = true }, PathMat);
+        }
+        // Himmel mit Sonne und Horizont-Dunst (Skybox/Procedural)
+        const string PathSky = Dir + "/SonnenhofSky.mat";
+        if (AssetDatabase.LoadAssetAtPath<Material>(PathSky) == null)
+        {
+            var sky = Shader.Find("Skybox/Procedural");
+            if (sky != null)
+            {
+                var m = new Material(sky);
+                m.SetFloat("_SunSize", 0.035f);
+                m.SetFloat("_AtmosphereThickness", 0.85f);
+                m.SetColor("_SkyTint", new Color(0.5f, 0.6f, 0.78f));
+                m.SetColor("_GroundColor", new Color(0.42f, 0.45f, 0.38f));
+                m.SetFloat("_Exposure", 1.25f);
+                AssetDatabase.CreateAsset(m, PathSky);
+            }
+        }
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
     }
