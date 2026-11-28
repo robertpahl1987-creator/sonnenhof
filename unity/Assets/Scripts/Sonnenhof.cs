@@ -767,59 +767,155 @@ public class Farm : MonoBehaviour
     }
 
     // ---------- Oberfläche ----------
-    GUIStyle sBox, sBtn, sBtnSec, sLbl, sBig, sToast; Texture2D tCard, tGold, tDark, tGreen, tSec;
+    GUIStyle sBox, sBtn, sBtnSec, sLbl, sBig, sToast, sPill, sNum, sSmall, sBarBtn, sRound;
+    Texture2D tCard, tGold, tDark, tGreen, tSec, tPill, tTrack, tFillG, tFillO, tCoin, tStar, tBarn, tBarBtn, tBarBtnOn;
     float Ui() { return Mathf.Max(1f, Mathf.Min(Screen.width / 420f, Screen.height / 860f)); }
     Texture2D Tex(Color c) { var t = new Texture2D(1, 1); t.SetPixel(0, 0, c); t.Apply(); return t; }
+
+    /// Abgerundete Fläche (wird per 9-Slice skaliert), optional mit feinem Rand
+    Texture2D Round(Color fill, int r, Color? edge = null)
+    {
+        int n = r * 2 + 4; var t = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+        Color e = edge ?? fill;
+        for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
+        {
+            float cx = Mathf.Clamp(x + 0.5f, r, n - r), cy = Mathf.Clamp(y + 0.5f, r, n - r);
+            float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(cx, cy));
+            float a = Mathf.Clamp01(r - d + 0.5f);
+            Color c = d > r - 1.6f && edge.HasValue ? e : fill;
+            c.a *= a; t.SetPixel(x, y, c);
+        }
+        t.Apply(); return t;
+    }
+
+    /// Kleine runde Symbole: Münze, Stern, Scheune
+    Texture2D Icon(int kind)
+    {
+        const int n = 48; var t = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
+        for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
+        {
+            float dx = x + 0.5f - n / 2f, dy = y + 0.5f - n / 2f, d = Mathf.Sqrt(dx * dx + dy * dy);
+            Color c = Color.clear;
+            if (kind == 0)
+            {   // Münze: Goldrand, heller Kern, Glanz
+                if (d < 23f) c = C("#c98a12"); if (d < 19.5f) c = C("#ffc93a"); if (d < 13f) c = C("#ffdb6e");
+                if (d < 19.5f && dx < -4 && dy > 4 && d > 13f) c = C("#ffe9a6");
+                c.a = Mathf.Clamp01(23.5f - d);
+            }
+            else if (kind == 1)
+            {   // Stern im grünen Kreis
+                c = C("#4aa02c"); if (d > 21f) c = C("#2f7a1a"); c.a = Mathf.Clamp01(23.5f - d);
+                float ang = Mathf.Atan2(dy, dx), k = Mathf.Cos(5f * (ang - Mathf.PI / 2f));
+                float rr = Mathf.Lerp(7f, 15f, (k + 1f) / 2f);
+                if (d < rr) c = C("#fff4c2");
+            }
+            else
+            {   // Scheune: rotes Haus mit Dach im hellen Kreis
+                c = C("#f3e6c8"); if (d > 21f) c = C("#c9b48a"); c.a = Mathf.Clamp01(23.5f - d);
+                float u = x - n / 2f, v = y - 10f;
+                if (Mathf.Abs(u) < 11 && v >= 0 && v < 16) c = C("#c8402f");
+                if (v >= 16 && v < 27 && Mathf.Abs(u) < 14 - (v - 16) * 1.25f) c = C("#8f2a1f");
+                if (Mathf.Abs(u) < 4 && v >= 0 && v < 9) c = C("#fff4e0");
+            }
+            t.SetPixel(x, y, c);
+        }
+        t.Apply(); return t;
+    }
+
     void Styles()
     {
         if (sBox != null) return;
-        tCard = Tex(new Color(1f, 0.98f, 0.94f, 0.97f)); tGold = Tex(C("#ffc42e")); tDark = Tex(new Color(0.2f, 0.15f, 0.06f, 0.92f)); tGreen = Tex(C("#5cb83a")); tSec = Tex(C("#f3ead6"));
-        var ink = C("#33270f");
-        sBox = new GUIStyle(GUI.skin.box); sBox.normal.background = tCard; sBox.padding = new RectOffset(12, 12, 10, 10);
-        sBtn = new GUIStyle(GUI.skin.button); sBtn.fontSize = 17; sBtn.fontStyle = FontStyle.Bold;
-        sBtn.normal.background = tGold; sBtn.normal.textColor = ink; sBtn.hover.background = tGold; sBtn.hover.textColor = ink; sBtn.active.background = tGreen; sBtn.active.textColor = Color.white;
-        sBtn.richText = true;
+        var ink = C("#2e2410");
+        tCard = Round(new Color(1f, 0.985f, 0.95f, 0.97f), 14, new Color(0.83f, 0.76f, 0.62f, 1f));
+        tGold = Round(C("#ffc42e"), 10, C("#d99a10")); tGreen = Round(C("#5cb83a"), 10, C("#3f8f25"));
+        tSec = Round(C("#f3ead6"), 10, C("#d8c9a6")); tDark = Round(new Color(0.16f, 0.12f, 0.05f, 0.9f), 12);
+        tPill = Round(new Color(1f, 0.985f, 0.95f, 0.94f), 16, new Color(0.8f, 0.72f, 0.56f, 1f));
+        tTrack = Round(new Color(0.88f, 0.83f, 0.72f, 1f), 3); tFillG = Round(C("#5cb83a"), 3); tFillO = Round(C("#e2672a"), 3);
+        tBarBtn = Round(new Color(1f, 0.985f, 0.95f, 0.95f), 14, new Color(0.8f, 0.72f, 0.56f, 1f));
+        tBarBtnOn = Round(C("#ffc42e"), 14, C("#d99a10"));
+        tCoin = Icon(0); tStar = Icon(1); tBarn = Icon(2);
+
+        sBox = new GUIStyle(GUI.skin.box) { border = new RectOffset(15, 15, 15, 15), padding = new RectOffset(12, 12, 10, 10) };
+        sBox.normal.background = tCard;
+        sBtn = new GUIStyle(GUI.skin.button) { fontSize = 15, fontStyle = FontStyle.Bold, richText = true, border = new RectOffset(11, 11, 11, 11) };
+        sBtn.normal.background = tGold; sBtn.normal.textColor = ink; sBtn.hover.background = tGold; sBtn.hover.textColor = ink;
+        sBtn.active.background = tGreen; sBtn.active.textColor = Color.white;
         sBtnSec = new GUIStyle(sBtn); sBtnSec.normal.background = tSec; sBtnSec.hover.background = tSec;
-        sLbl = new GUIStyle(GUI.skin.label); sLbl.fontSize = 16; sLbl.normal.textColor = ink; sLbl.wordWrap = true; sLbl.richText = true;
-        sBig = new GUIStyle(sLbl); sBig.fontSize = 22; sBig.fontStyle = FontStyle.Bold;
-        sToast = new GUIStyle(GUI.skin.box); sToast.fontSize = 16; sToast.normal.background = tDark; sToast.normal.textColor = Color.white; sToast.wordWrap = true; sToast.alignment = TextAnchor.MiddleCenter;
+        sLbl = new GUIStyle(GUI.skin.label) { fontSize = 15, wordWrap = true, richText = true }; sLbl.normal.textColor = ink;
+        sBig = new GUIStyle(sLbl) { fontSize = 20, fontStyle = FontStyle.Bold };
+        sToast = new GUIStyle(GUI.skin.box) { fontSize = 14, wordWrap = true, alignment = TextAnchor.MiddleCenter, border = new RectOffset(13, 13, 13, 13), padding = new RectOffset(12, 12, 6, 6) };
+        sToast.normal.background = tDark; sToast.normal.textColor = Color.white;
+        sPill = new GUIStyle { border = new RectOffset(17, 17, 17, 17) }; sPill.normal.background = tPill;
+        sNum = new GUIStyle(GUI.skin.label) { fontSize = 15, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft, clipping = TextClipping.Overflow, wordWrap = false };
+        sNum.normal.textColor = ink;
+        sSmall = new GUIStyle(sNum) { fontSize = 10, fontStyle = FontStyle.Normal }; sSmall.normal.textColor = C("#7a6a48");
+        sBarBtn = new GUIStyle { fontSize = 13, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, border = new RectOffset(15, 15, 15, 15), richText = true };
+        sBarBtn.normal.background = tBarBtn; sBarBtn.normal.textColor = ink; sBarBtn.active.background = tBarBtnOn; sBarBtn.active.textColor = ink;
+        sRound = new GUIStyle(sBarBtn);
     }
+
     void OnGUI()
     {
         Styles(); float u = Ui(); GUI.matrix = Matrix4x4.Scale(new Vector3(u, u, 1)); float W = Screen.width / u, H = Screen.height / u;
         float top0 = (Screen.height - Screen.safeArea.yMax) / u + 8;
+        float bot0 = Screen.safeArea.yMin / u;
         guiRects.Clear();
-        // Obere Leiste: Münzen, Level mit Fortschritt, Scheune mit Füllstand, Menü
-        var top = new Rect(8, top0, W - 16, 58); guiRects.Add(top);
-        GUI.Box(top, "", sBox);
-        float cw = (W - 16 - 100) / 3f;
-        Stat(new Rect(16, top0 + 6, cw - 8, 46), "Münzen", S.coins.ToString(), -1f);
-        Stat(new Rect(16 + cw, top0 + 6, cw - 8, 46), "Level " + S.lv, S.xp + "/" + Need(S.lv) + " EP", S.xp / (float)Mathf.Max(1, Need(S.lv)));
-        Stat(new Rect(16 + cw * 2, top0 + 6, cw - 8, 46), "Scheune", Used() + "/" + S.cap, Used() / (float)Mathf.Max(1, S.cap));
-        if (GUI.Button(new Rect(W - 96, top0 + 8, 82, 42), "Menü", panel == "menu" ? sBtn : sBtnSec)) { panel = panel == "menu" ? "" : "menu"; menuTab = 0; scroll = Vector2.zero; }
-        var bar = new Rect(8, H - 74, W - 16, 66); guiRects.Add(bar); GUI.Box(bar, "", sBox);
-        float bw = (W - 16 - 50) / 4;
-        if (GUI.Button(new Rect(18, H - 64, bw, 46), "Aufträge", sBtn)) panel = panel == "orders" ? "" : "orders";
-        if (GUI.Button(new Rect(28 + bw, H - 64, bw, 46), "Scheune", sBtn)) panel = panel == "barn" ? "" : "barn";
-        if (GUI.Button(new Rect(38 + bw * 2, H - 64, bw, 46), "Bauen", sBtn)) panel = panel == "shop" ? "" : "shop";
-        if (GUI.Button(new Rect(48 + bw * 3, H - 64, bw, 46), NAME[seed], sBtn))
+
+        // Obere Leiste: drei schmale Kapseln (Münzen, Level, Scheune) und rundes Menü-Symbol
+        float mb = 40f, gap = 6f, pw = (W - 16 - mb - gap * 3) / 3f, y = top0;
+        Pill(new Rect(8, y, pw, 40), tCoin, S.coins.ToString("N0"), null, -1f, false);
+        float need = Mathf.Max(1, Need(S.lv));
+        Pill(new Rect(8 + (pw + gap), y, pw, 40), tStar, "Lv " + S.lv, S.xp + "/" + (int)need, S.xp / need, false);
+        float fillB = Used() / (float)Mathf.Max(1, S.cap);
+        Pill(new Rect(8 + (pw + gap) * 2, y, pw, 40), tBarn, Used() + "/" + S.cap, "Scheune", fillB, fillB > 0.9f);
+        var mr = new Rect(W - 8 - mb, y, mb, 40); guiRects.Add(mr);
+        if (GUI.Button(mr, GUIContent.none, panel == "menu" ? sBtn : sRound)) { panel = panel == "menu" ? "" : "menu"; menuTab = 0; scroll = Vector2.zero; }
+        for (int i = 0; i < 3; i++) GUI.DrawTexture(new Rect(mr.x + 11, mr.y + 12 + i * 7, mb - 22, 3), tDarkLine);
+
+        // Untere Leiste: vier kompakte Knöpfe
+        float bh = 44f, bg = 6f, bw = (W - 16 - bg * 3) / 4f, by = H - bot0 - bh - 8;
+        string[] lab = { "Aufträge", "Scheune", "Bauen", "Saat: " + NAME[seed] };
+        string[] key = { "orders", "barn", "shop", "" };
+        for (int i = 0; i < 4; i++)
         {
-            int i = Array.IndexOf(SEEDS, seed);
-            do { i = (i + 1) % SEEDS.Length; } while (CROPLV[SEEDS[i]] > S.lv);
-            seed = SEEDS[i]; Toast("Saatgut: " + NAME[seed]);
+            var r = new Rect(8 + i * (bw + bg), by, bw, bh); guiRects.Add(r);
+            bool on = key[i] != "" && panel == key[i];
+            if (GUI.Button(r, lab[i], on ? sBtn : sBarBtn))
+            {
+                if (key[i] != "") panel = on ? "" : key[i];
+                else
+                {
+                    int k = Array.IndexOf(SEEDS, seed);
+                    do { k = (k + 1) % SEEDS.Length; } while (CROPLV[SEEDS[k]] > S.lv);
+                    seed = SEEDS[k]; Toast("Saatgut: " + NAME[seed]);
+                }
+            }
         }
         if (panel != "") DrawPanel(W, H);
-        if (Time.time < toastT) GUI.Box(new Rect(W / 2 - 170, top0 + 70, 340, 46), toast, sToast);
+        if (Time.time < toastT) GUI.Box(new Rect(W / 2 - 150, top0 + 50, 300, 38), toast, sToast);
     }
     int menuTab; bool confirmReset;
-    void Stat(Rect r, string label, string value, float fill)
+    Texture2D tDimT; Texture2D tDim { get { if (tDimT == null) tDimT = Tex(new Color(0.05f, 0.04f, 0.02f, 0.45f)); return tDimT; } }
+    Texture2D tDarkLineT; Texture2D tDarkLine { get { if (tDarkLineT == null) tDarkLineT = Round(C("#4a3a1c"), 1); return tDarkLineT; } }
+
+    /// Kapsel mit Symbol, Wert, kleiner Beschriftung und optionalem Fortschrittsbalken
+    void Pill(Rect r, Texture2D icon, string value, string sub, float fill, bool warn)
     {
-        GUI.Label(new Rect(r.x, r.y, r.width, 18), "<size=12>" + label + "</size>", sLbl);
-        GUI.Label(new Rect(r.x, r.y + 14, r.width, 24), "<b>" + value + "</b>", sLbl);
+        guiRects.Add(r);
+        GUI.Box(r, GUIContent.none, sPill);
+        GUI.DrawTexture(new Rect(r.x + 6, r.y + 8, 24, 24), icon);
+        float tx = r.x + 36, tw = r.width - 42;
+        if (sub == null) GUI.Label(new Rect(tx, r.y, tw, r.height), value, sNum);
+        else
+        {
+            GUI.Label(new Rect(tx, r.y + 3, tw, 20), value, sNum);
+            GUI.Label(new Rect(tx, r.y + 20, tw, 12), sub, sSmall);
+        }
         if (fill >= 0f)
         {
-            GUI.DrawTexture(new Rect(r.x, r.y + 39, r.width - 6, 5), tSec);
-            GUI.DrawTexture(new Rect(r.x, r.y + 39, (r.width - 6) * Mathf.Clamp01(fill), 5), fill > 0.9f && label == "Scheune" ? tDark : tGreen);
+            var tr = new Rect(tx, r.y + r.height - 8, tw - 4, 4);
+            GUI.DrawTexture(tr, tTrack);
+            if (fill > 0.001f) GUI.DrawTexture(new Rect(tr.x, tr.y, Mathf.Max(4f, tr.width * Mathf.Clamp01(fill)), tr.height), warn ? tFillO : tFillG);
         }
     }
     bool Row(string text, string btn, bool enabled = true, float bw = 150)
@@ -834,7 +930,14 @@ public class Farm : MonoBehaviour
     }
     void DrawPanel(float W, float H)
     {
-        var r = new Rect(12, H * 0.3f, W - 24, H * 0.7f - 84); guiRects.Add(r); GUI.Box(r, "", sBox);
+        // Eigenes Fenster in der Mitte, Hintergrund abgedunkelt; Tippen daneben oder auf ✕ schließt
+        var full = new Rect(0, 0, W, H); guiRects.Add(full);
+        GUI.DrawTexture(full, tDim);
+        float ww = Mathf.Min(W - 24, 420f), wh = Mathf.Min(H * 0.68f, 620f);
+        var r = new Rect((W - ww) / 2f, (H - wh) / 2f, ww, wh);
+        if (Event.current.type == EventType.MouseDown && !r.Contains(Event.current.mousePosition)) { panel = ""; Event.current.Use(); return; }
+        GUI.Box(r, "", sBox);
+        if (GUI.Button(new Rect(r.xMax - 42, r.y + 8, 34, 34), "<size=20>×</size>", sBarBtn)) { panel = ""; return; }
         GUILayout.BeginArea(new Rect(r.x + 14, r.y + 10, r.width - 28, r.height - 20));
         scroll = GUILayout.BeginScrollView(scroll);
         long t = Now();
