@@ -1,0 +1,29 @@
+name: Unity-Fehler anzeigen
+
+# Zeigt die Fehlerzeilen des letzten Unity-Builds (zum Beheben von Kompilierfehlern)
+on:
+  workflow_dispatch:
+
+jobs:
+  log:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Letzten Build und seine Fehler holen
+        env:
+          AUTH: ${{ secrets.UNITY_AUTH }}
+          API: https://build-automation.services.api.unity.com/v2
+          ORG: '9072494422009'
+          PROJ: 'dbe0717d-646c-43de-9af9-cad90f942eb4'
+        run: |
+          A=$(printf '%s' "$AUTH" | tr -d '\r\n' | sed -E 's/^[[:space:]]*[Aa]uthorization:[[:space:]]*//')
+          case "$A" in Basic\ *) H="$A" ;; *) H="Basic $A" ;; esac
+          base="$API/orgs/$ORG/projects/$PROJ"
+          target=$(curl -sS -H "Authorization: $H" "$base/buildtargets" | jq -r '.[0].buildtargetid')
+          curl -sS -H "Authorization: $H" "$base/buildtargets/$target/builds?per_page=4" -o b.json
+          jq -r '.[] | "#\(.build) \(.buildStatus) \(.created // "")"' b.json
+          for n in $(jq -r '.[] | select(.buildStatus=="failure") | .build' b.json | head -1); do
+            echo "=== Fehler in Build #$n ==="
+            curl -sS -H "Authorization: $H" "$base/buildtargets/$target/builds/$n/log?compact=true" -o log.txt
+            grep -iE "error CS|error:|Exception|BuildFailed|Scripts have compiler errors" log.txt | head -60 || true
+            echo "--- Ende (letzte Zeilen) ---"; tail -40 log.txt
+          done
