@@ -27,6 +27,8 @@ public class SaveData
 {
     public int v = 2, coins = 60, xp = 0, lv = 1, cap = 50, capUp = 0;
     public bool pasture, dairy;
+    public int areas;                                   // gekaufte Gebiete (Bitmaske)
+    public List<string> codes = new List<string>();     // eingelöste Geschenk-Codes
     public List<Item> inv = new List<Item>();
     public List<FieldS> fields = new List<FieldS>();
     public List<Animal> animals = new List<Animal>();
@@ -65,6 +67,24 @@ public class Farm : MonoBehaviour
         new Vector2Int(10,13), new Vector2Int(11,13), new Vector2Int(12,13), new Vector2Int(10,14), new Vector2Int(11,14), new Vector2Int(12,14),
         new Vector2Int(13,13), new Vector2Int(13,14), new Vector2Int(10,15), new Vector2Int(11,15), new Vector2Int(12,15), new Vector2Int(13,15),
         new Vector2Int(10,16), new Vector2Int(11,16), new Vector2Int(12,16), new Vector2Int(13,16) };
+
+    // Gebietserweiterungen rund um den Hof: Wald wird gerodet, es gibt Platz für weitere Felder
+    class Area { public string name; public RectInt r; public int cost, lv; public Vector2Int[] slots; }
+    static Vector2Int[] Grid(int x0, int z0, int w, int h) { var l = new List<Vector2Int>(); for (int z = z0; z < z0 + h; z++) for (int x = x0; x < x0 + w; x++) l.Add(new Vector2Int(x, z)); return l.ToArray(); }
+    static readonly Area[] AREAS = {
+        new Area{ name = "Nordwiese", r = new RectInt(6, 18, 12, 4), cost = 400, lv = 3, slots = Grid(9, 19, 6, 2) },
+        new Area{ name = "Ostkoppel", r = new RectInt(18, 6, 4, 12), cost = 900, lv = 5, slots = Grid(19, 8, 2, 6) },
+        new Area{ name = "Westhang", r = new RectInt(2, 6, 4, 12), cost = 1800, lv = 8, slots = Grid(3, 8, 2, 6) },
+        new Area{ name = "Südacker", r = new RectInt(6, 2, 12, 4), cost = 3500, lv = 11, slots = Grid(9, 3, 6, 2) } };
+    bool AreaOwned(int i) { return (S.areas & (1 << i)) != 0; }
+    /// Alle Feldplätze: Grundstock auf dem Hof plus die der gekauften Gebiete
+    List<Vector2Int> Slots()
+    {
+        var l = new List<Vector2Int>(FIELD_SLOTS);
+        for (int i = 0; i < AREAS.Length; i++) if (AreaOwned(i)) l.AddRange(AREAS[i].slots);
+        return l;
+    }
+    int OwnedAreas() { int n = 0; for (int i = 0; i < AREAS.Length; i++) if (AreaOwned(i)) n++; return n; }
 
     // ---------- Zustand ----------
     SaveData S;
@@ -327,6 +347,50 @@ public class Farm : MonoBehaviour
     }
     static float Hash(int a, int b) { float x = Mathf.Sin(a * 127.1f + b * 311.7f) * 43758.5453f; return x - Mathf.Floor(x); }
 
+    // ---------- Wald und Gebiete ----------
+    Transform forest; int forestKey = -1;
+    void BuildForest()
+    {
+        if (forestKey == S.areas && forest != null) return;
+        forestKey = S.areas;
+        if (forest != null) Destroy(forest.gameObject);
+        forest = new GameObject("Wald").transform; forest.SetParent(world, false);
+        var trees = Group("Baeume", forest);
+        for (int x = 2; x < 22; x++) for (int z = 2; z < 22; z++)
+        {
+            if (x >= 6 && x < 18 && z >= 6 && z < 18) continue;
+            if (Hash(x, z) > 0.5f) continue;
+            bool cleared = false;
+            for (int i = 0; i < AREAS.Length; i++) if (AreaOwned(i) && AREAS[i].r.Contains(new Vector2Int(x, z))) cleared = true;
+            if (cleared) { if (Hash(z, x + 5) < 0.12f) Tree(trees, x + 0.5f, z + 0.5f, false, 0.9f); continue; }   // ein paar Schattenbäume bleiben
+            Tree(trees, x + 0.5f, z + 0.5f, Hash(z + 3, x) < 0.45f, 0.85f + Hash(z, x) * 0.3f);
+        }
+        StaticBatchingUtility.Combine(trees.gameObject);
+        // Schilder "Zu verkaufen" an den noch nicht gekauften Gebieten
+        for (int i = 0; i < AREAS.Length; i++)
+        {
+            if (AreaOwned(i)) continue;
+            var a = AREAS[i];
+            Vector2 c = a.r.center;
+            // Schild an der Hofseite des Gebiets
+            Vector2 toYard = (new Vector2(12f, 12f) - c).normalized;
+            Vector2 pos = c + toYard * (Mathf.Min(a.r.width, a.r.height) * 0.5f + 0.2f);
+            var sg = Group("Gebiet" + i, forest, "area", i, new Vector3(pos.x, 0.7f, pos.y), new Vector3(1.4f, 1.4f, 1.4f));
+            Cyl(sg, pos.x - 0.35f, pos.y, 0, 1.0f, 0.04f, "#6e4a2a"); Cyl(sg, pos.x + 0.35f, pos.y, 0, 1.0f, 0.04f, "#6e4a2a");
+            var b = Box(sg, pos.x - 0.48f, 0.55f, pos.y - 0.03f, pos.x + 0.48f, 0.98f, pos.y + 0.03f, "#c8925a");
+            b.transform.localRotation = Quaternion.Euler(0, Mathf.Atan2(toYard.x, toYard.y) * Mathf.Rad2Deg, 0);
+            var mark = Sph(sg, pos.x, 1.2f, pos.y, 0.1f, 0.1f, 0.1f, "#ffc42e", 0.5f); mark.name = "Marke";
+        }
+    }
+
+    void BuyArea(int i)
+    {
+        var a = AREAS[i];
+        if (AreaOwned(i) || S.lv < a.lv || S.coins < a.cost) return;
+        S.coins -= a.cost; S.areas |= 1 << i; GainXP(10);
+        BuildForest(); Toast(a.name + " gehört jetzt dir! Platz für " + a.slots.Length + " neue Felder."); Commit();
+    }
+
     // ---------- Wege, Pflanzen, Leben ----------
     void Path(Transform p, Vector2 a, Vector2 b)
     {
@@ -393,6 +457,7 @@ public class Farm : MonoBehaviour
                      new Rect(9.9f, 9.9f, 4.2f, 2.2f), new Rect(13.9f, 10.9f, 4.2f, 4.2f), new Rect(5.9f, 13.9f, 2.2f, 2.2f), new Rect(23.4f, -30f, 60f, 90f) };
         foreach (var q in r) if (q.Contains(new Vector2(x, z))) return true;
         foreach (var f in FIELD_SLOTS) if (x > f.x - 0.1f && x < f.x + 1.1f && z > f.y - 0.1f && z < f.y + 1.1f) return true;
+        foreach (var a in AREAS) foreach (var f in a.slots) if (x > f.x - 0.1f && x < f.x + 1.1f && z > f.y - 0.1f && z < f.y + 1.1f) return true;
         return false;
     }
 
@@ -500,12 +565,6 @@ public class Farm : MonoBehaviour
         Path(stat, new Vector2(11.2f, 9.0f), new Vector2(15.0f, 7.2f));
         Path(stat, new Vector2(11.2f, 9.0f), new Vector2(11.2f, 12.0f));
         Path(stat, new Vector2(15.0f, 9.2f), new Vector2(23.8f, 12.0f));
-        for (int x = 2; x < 22; x++) for (int z = 2; z < 22; z++)
-        {
-            if (x >= 6 && x < 18 && z >= 6 && z < 18) continue;
-            if (Hash(x, z) > 0.5f) continue;
-            Tree(stat, x + 0.5f, z + 0.5f, Hash(z + 3, x) < 0.45f, 0.85f + Hash(z, x) * 0.3f);
-        }
         foreach (var t in new[] { new Vector2(16, 17), new Vector2(9, 17) }) Tree(stat, t.x + 0.5f, t.y + 0.5f, false, 1f);
         Sph(stat, 8.5f, 0.12f, 14.5f, 0.34f, 0.22f, 0.28f, "#a8a29a");
 
@@ -546,6 +605,7 @@ public class Farm : MonoBehaviour
         Box(boat, 0.05f, 0.7f, -0.01f, 0.9f, 2.2f, 0.01f, "#fffaf0");
         Decorate(stat);
         StaticBatchingUtility.Combine(stat.gameObject);
+        BuildForest();
         dyn = new GameObject("Lebendig").transform;
         SpawnLife();
     }
@@ -553,6 +613,7 @@ public class Farm : MonoBehaviour
     // ---------- Kaufbare Teile: Felder, Kuhweide, Molkerei ----------
     void RebuildOptional()
     {
+        if (world != null) BuildForest();
         optKey = S.fields.Count + "|" + S.pasture + "|" + S.dairy;
         if (opt != null) Destroy(opt.gameObject);
         opt = new GameObject("Ausbau").transform; opt.SetParent(world, false);
@@ -783,7 +844,12 @@ public class Farm : MonoBehaviour
         return l;
     }
     int Count(string k) { int c = 0; foreach (var a in S.animals) if (a.k == k) c++; return c; }
-    int MaxFields() { return Mathf.Min(FIELD_SLOTS.Length, 6 + S.lv * 2); }
+    int MaxFields() { return Mathf.Min(Slots().Count, 6 + S.lv * 2 + OwnedAreas() * 6); }
+    Vector2Int NextSlot()
+    {
+        foreach (var sl in Slots()) if (!S.fields.Exists(f => f.x == sl.x && f.y == sl.y)) return sl;
+        return FIELD_SLOTS[0];
+    }
     int FieldCost() { return Mathf.Max(10, 10 + 8 * (S.fields.Count - 6)); }
     void Toast(string m) { toast = m; toastT = Time.time + 2.6f; }
     void Commit() { FillOrders(); Save(); RefreshDynamic(); }
@@ -823,6 +889,7 @@ public class Farm : MonoBehaviour
             if (got == 0) panel = kind; else Toast("Eingesammelt!");
         }
         else if (kind == "vill") { panel = "vill"; panelIdx = idx; }
+        else if (kind == "area") { panel = "area"; panelIdx = idx; scroll = Vector2.zero; }
         else if (kind == "board") panel = "orders";
         else if (kind == "barn") panel = "barn";
         Commit();
@@ -1143,6 +1210,91 @@ public class Farm : MonoBehaviour
         GUILayout.EndHorizontal(); GUILayout.Space(4);
         return r;
     }
+    // ---------- Geschenk-Codes ----------
+    string codeInput = "", adminInput = "", lastCode = "";
+    int genKind, genAmount = 100;
+    static readonly string[] GOODS = { "wheat", "corn", "carrot", "egg", "milk", "cfeed", "kfeed", "bread", "cream", "cheese" };
+    bool IsAdmin { get { return PlayerPrefs.GetInt("sh_admin", 0) == 1; } }
+    string GiftName(int kind, int amount)
+    {
+        if (kind == 0) return amount + " Münzen";
+        if (kind == 1) return amount + " EP";
+        int g = kind - 2; return g >= 0 && g < GOODS.Length ? amount + "× " + NAME[GOODS[g]] : "?";
+    }
+
+    void CodesTab()
+    {
+        GUILayout.Label("<b>Code einlösen</b>", sLbl);
+        codeInput = GUILayout.TextField(codeInput, 20, GUILayout.Height(40));
+        GUILayout.BeginHorizontal();
+        if (GUILayout.Button("Einfügen", sBtnSec, GUILayout.Height(40))) codeInput = GUIUtility.systemCopyBuffer ?? "";
+        if (GUILayout.Button("Einlösen", sBtn, GUILayout.Height(40))) Redeem(codeInput);
+        GUILayout.EndHorizontal();
+        GUILayout.Label("<size=12>Codes bekommst du vom Hofbesitzer. Jeder Code funktioniert pro Spieler nur einmal.</size>", sLbl);
+        GUILayout.Space(14);
+
+        if (!IsAdmin)
+        {
+            GUILayout.Label("<b>Codes erstellen</b> <size=12>(nur für den Hofbesitzer)</size>", sLbl);
+            adminInput = GUILayout.TextField(adminInput, 12, GUILayout.Height(40));
+            if (GUILayout.Button("Admin freischalten", sBtnSec, GUILayout.Height(40)))
+            {
+                if (Codes.IsAdminKey(adminInput)) { PlayerPrefs.SetInt("sh_admin", 1); PlayerPrefs.Save(); Toast("Admin freigeschaltet."); }
+                else Toast("Falscher Admin-Schlüssel.");
+                adminInput = "";
+            }
+            return;
+        }
+
+        GUILayout.Label("<b>Code für Mitspieler erstellen</b>", sLbl);
+        GUILayout.BeginHorizontal();
+        string[] kinds = { "Münzen", "EP", "Ware" };
+        int kSel = genKind <= 1 ? genKind : 2;
+        for (int i = 0; i < 3; i++)
+            if (GUILayout.Button(kinds[i], kSel == i ? sBtn : sBtnSec, GUILayout.Height(38))) { genKind = i == 2 ? Mathf.Max(2, genKind) : i; if (i == 2 && genKind < 2) genKind = 2; }
+        GUILayout.EndHorizontal();
+        if (genKind >= 2)
+        {
+            if (GUILayout.Button("Ware: " + NAME[GOODS[genKind - 2]] + "  (antippen zum Wechseln)", sBtnSec, GUILayout.Height(38)))
+                genKind = 2 + (genKind - 2 + 1) % GOODS.Length;
+        }
+        GUILayout.BeginHorizontal();
+        foreach (int d in new[] { -100, -10, 10, 100 })
+            if (GUILayout.Button((d > 0 ? "+" : "") + d, sBtnSec, GUILayout.Height(38))) genAmount = Mathf.Clamp(genAmount + d, 1, 4095);
+        GUILayout.EndHorizontal();
+        GUILayout.Label("Inhalt: <b>" + GiftName(genKind, genAmount) + "</b>", sLbl);
+        if (GUILayout.Button("Code erzeugen", sBtn, GUILayout.Height(44)))
+        {
+            lastCode = Codes.Make(genKind, genAmount);
+            GUIUtility.systemCopyBuffer = lastCode;
+            Toast("Code erstellt und kopiert.");
+        }
+        if (lastCode != "")
+        {
+            GUILayout.Label("<size=22><b>" + lastCode + "</b></size>\n<size=12>" + GiftName(genKind, genAmount) + " · schon in die Zwischenablage kopiert, einfach per WhatsApp schicken</size>", sLbl);
+            if (GUILayout.Button("Nochmal kopieren", sBtnSec, GUILayout.Height(38))) { GUIUtility.systemCopyBuffer = lastCode; Toast("Kopiert."); }
+        }
+    }
+
+    void Redeem(string input)
+    {
+        int kind, amount; string norm;
+        if (!Codes.Read(input, out kind, out amount, out norm)) { Toast("Dieser Code ist ungültig."); return; }
+        if (S.codes.Contains(norm)) { Toast("Diesen Code hast du schon eingelöst."); return; }
+        if (kind == 0) S.coins += amount;
+        else if (kind == 1) GainXP(amount);
+        else
+        {
+            int g = kind - 2;
+            if (g < 0 || g >= GOODS.Length) { Toast("Dieser Code ist ungültig."); return; }
+            if (Used() + amount > S.cap) { Toast("Zu wenig Platz in der Scheune."); return; }
+            Add(GOODS[g], amount);
+        }
+        S.codes.Add(norm); codeInput = "";
+        Toast("Geschenk erhalten: " + GiftName(kind, amount) + "!");
+        Commit();
+    }
+
     void DrawPanel(float W, float H)
     {
         // Eigenes Fenster in der Mitte, Hintergrund abgedunkelt; Tippen daneben oder auf ✕ schließt
@@ -1152,7 +1304,6 @@ public class Farm : MonoBehaviour
         var r = new Rect((W - ww) / 2f, (H - wh) / 2f, ww, wh);
         if (Event.current.type == EventType.MouseDown && !r.Contains(Event.current.mousePosition)) { panel = ""; Event.current.Use(); return; }
         GUI.Box(r, "", sBox);
-        if (GUI.Button(new Rect(r.xMax - 42, r.y + 8, 34, 34), "<size=20>×</size>", sBarBtn)) { panel = ""; return; }
         GUILayout.BeginArea(new Rect(r.x + 14, r.y + 10, r.width - 28, r.height - 20));
         scroll = GUILayout.BeginScrollView(scroll);
         long t = Now();
@@ -1197,12 +1348,33 @@ public class Farm : MonoBehaviour
             GUILayout.Label("Bauen", sBig);
             bool fOk = S.fields.Count < MaxFields() && S.coins >= FieldCost();
             if (Row("Feld (" + S.fields.Count + " von " + MaxFields() + ")", FieldCost() + " Münzen", fOk))
-            { S.coins -= FieldCost(); var sl = FIELD_SLOTS[S.fields.Count]; S.fields.Add(new FieldS { x = sl.x, y = sl.y }); GainXP(1); Toast("Neues Feld!"); Commit(); }
+            { S.coins -= FieldCost(); var sl = NextSlot(); S.fields.Add(new FieldS { x = sl.x, y = sl.y }); GainXP(1); Toast("Neues Feld!"); Commit(); }
             int hc = Count("chicken"), hcost = 30 + 15 * hc;
             if (Row("Huhn (" + hc + " von 6)", hcost + " Münzen", hc < 6 && S.coins >= hcost)) { S.coins -= hcost; S.animals.Add(new Animal { k = "chicken" }); Commit(); }
             if (!S.pasture) { if (Row("Kuhweide · ab Level 2", "200 Münzen", S.lv >= 2 && S.coins >= 200)) { S.coins -= 200; S.pasture = true; GainXP(3); Toast("Kuhweide gebaut!"); Commit(); } }
             else { int cc = Count("cow"), ccost = 120 + 40 * cc; if (Row("Kuh (" + cc + " von 6)", ccost + " Münzen", cc < 6 && S.coins >= ccost)) { S.coins -= ccost; S.animals.Add(new Animal { k = "cow" }); Commit(); } }
             if (!S.dairy && Row("Molkerei · ab Level 3", "150 Münzen", S.lv >= 3 && S.coins >= 150)) { S.coins -= 150; S.dairy = true; GainXP(3); Toast("Molkerei gebaut!"); Commit(); }
+            GUILayout.Space(10);
+            GUILayout.Label("<b>Gebiet erweitern</b>", sLbl);
+            for (int i = 0; i < AREAS.Length; i++)
+            {
+                var a = AREAS[i];
+                if (AreaOwned(i)) { GUILayout.Label("✓ " + a.name + " gehört dir", sLbl); continue; }
+                if (Row(a.name + " · " + a.slots.Length + " Feldplätze · ab Level " + a.lv, a.cost + " Münzen", S.lv >= a.lv && S.coins >= a.cost)) BuyArea(i);
+            }
+        }
+        else if (panel == "area")
+        {
+            var a = AREAS[panelIdx];
+            GUILayout.Label(a.name, sBig);
+            if (AreaOwned(panelIdx)) GUILayout.Label("Dieses Gebiet gehört dir schon.", sLbl);
+            else
+            {
+                GUILayout.Label("Wald roden und das Land kaufen. Danach hast du Platz für <b>" + a.slots.Length + " weitere Felder</b>, und dein Hof wird größer.", sLbl);
+                GUILayout.Space(6);
+                if (S.lv < a.lv) GUILayout.Label("Ab Level " + a.lv + " (du bist Level " + S.lv + ")", sLbl);
+                if (Row("Kaufen", a.cost + " Münzen", S.lv >= a.lv && S.coins >= a.cost)) { BuyArea(panelIdx); panel = ""; }
+            }
         }
         else if (panel == "reset")
         {
@@ -1227,7 +1399,7 @@ public class Farm : MonoBehaviour
         {
             GUILayout.Label("Menü", sBig);
             GUILayout.BeginHorizontal();
-            string[] tabs = { "Spiel", "Grafik", "Hilfe" };
+            string[] tabs = { "Spiel", "Grafik", "Codes", "Hilfe" };
             for (int i = 0; i < tabs.Length; i++)
                 if (GUILayout.Button(tabs[i], menuTab == i ? sBtn : sBtnSec, GUILayout.Height(40))) { menuTab = i; confirmReset = false; }
             GUILayout.EndHorizontal();
@@ -1257,6 +1429,7 @@ public class Farm : MonoBehaviour
                 GUILayout.Space(6);
                 GUILayout.Label("<size=13>Auflösung " + Screen.width + " × " + Screen.height + " · " + SystemInfo.systemMemorySize + " MB Arbeitsspeicher</size>", sLbl);
             }
+            else if (menuTab == 2) CodesTab();
             else
             {
                 GUILayout.Label("<b>Steuerung</b>\n• Ein Finger ziehen: Hof verschieben\n• Zwei Finger auseinander/zusammen: zoomen\n• Zwei Finger im Kreis: Ansicht drehen\n• Antippen: Feld, Tier, Gebäude oder Bewohner", sLbl);
