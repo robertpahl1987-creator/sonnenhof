@@ -633,7 +633,8 @@ public class Farm : MonoBehaviour
     Vector2 downPos; bool moved;
     void UpdateCam()
     {
-        pitch = Mathf.Clamp(pitch, 15f, 80f); dist = Mathf.Clamp(dist, 4f, 45f);
+        dist = Mathf.Clamp(dist, 6f, 40f);
+        pitch = Mathf.Lerp(40f, 56f, (dist - 6f) / 34f);
         target.x = Mathf.Clamp(target.x, 2f, 29f); target.z = Mathf.Clamp(target.z, 2f, 24f);
         var rot = Quaternion.Euler(pitch, yaw, 0f);
         cam.transform.position = target + rot * new Vector3(0, 0, -dist);
@@ -653,41 +654,42 @@ public class Farm : MonoBehaviour
         if (Input.touchCount == 0) multi = false;
         if (Input.touchCount == 1)
         {
-            // Ein Finger: drehen (links/rechts) und neigen (hoch/runter)
+            // Ein Finger: Karte verschieben (vor, zurück, links, rechts) – der Boden klebt am Finger, beim Loslassen gleitet sie aus
             var tc = Input.GetTouch(0);
-            if (tc.phase == TouchPhase.Began) { downPos = tc.position; moved = false; }
+            if (tc.phase == TouchPhase.Began) { downPos = tc.position; moved = false; glide = Vector3.zero; }
             else if (tc.phase == TouchPhase.Moved && !multi)
             {
                 if ((tc.position - downPos).magnitude > 12f) moved = true;
-                if (moved)
+                Vector3 g0, g1;
+                if (moved && Ground(tc.position - tc.deltaPosition, out g0) && Ground(tc.position, out g1))
                 {
-                    float px = 360f / Mathf.Max(1f, Screen.width);
-                    yaw += tc.deltaPosition.x * px * 0.8f;
-                    pitch -= tc.deltaPosition.y * px * 0.5f;
-                    UpdateCam();
+                    var step = g0 - g1; target += step; UpdateCam();
+                    glide = Vector3.Lerp(glide, step / Mathf.Max(0.001f, Time.unscaledDeltaTime), 0.5f);
                 }
             }
+            else if (tc.phase == TouchPhase.Stationary) glide = Vector3.Lerp(glide, Vector3.zero, 0.5f);
             else if (tc.phase == TouchPhase.Ended && !moved && !multi && !OverGui(tc.position)) Tap(tc.position);
+            if (multi) glide = Vector3.zero;
         }
         else if (Input.touchCount >= 2)
         {
-            // Zwei Finger: spreizen = Zoom, gemeinsam ziehen = Karte verschieben (Boden klebt am Finger)
-            moved = true; multi = true;
+            // Zwei Finger: spreizen = näher ran, zusammen = weiter weg (zum Punkt zwischen den Fingern)
+            moved = true; multi = true; glide = Vector3.zero;
             var a = Input.GetTouch(0); var b = Input.GetTouch(1);
             if (a.phase != TouchPhase.Began && b.phase != TouchPhase.Began)
             {
                 Vector2 pa = a.position - a.deltaPosition, pb = b.position - b.deltaPosition;
                 Vector2 m0 = (pa + pb) * 0.5f, m1 = (a.position + b.position) * 0.5f;
-                Vector3 g0, g1;
-                if (Ground(m0, out g0) && Ground(m1, out g1)) target += g0 - g1;
                 float d0 = (pa - pb).magnitude, d1 = (a.position - b.position).magnitude;
-                if (d0 > 1f && d1 > 1f) dist *= d0 / d1;
-                UpdateCam();
+                Vector3 g0, g1;
+                bool ok = Ground(m0, out g0);
+                if (d0 > 1f && d1 > 1f) { dist *= d0 / d1; UpdateCam(); }
+                if (ok && Ground(m1, out g1)) { target += g0 - g1; UpdateCam(); }
             }
         }
         else if (!Application.isMobilePlatform)
         {
-            // Maus (Editor/PC): links ziehen = verschieben, rechts ziehen = drehen, Rad = Zoom
+            // Maus (Editor/PC): links ziehen = verschieben, Rad = Zoom
             Vector2 mp = Input.mousePosition;
             if (Input.GetMouseButtonDown(0)) { downPos = mp; lastMouse = mp; moved = false; }
             if (Input.GetMouseButton(0))
@@ -696,13 +698,18 @@ public class Farm : MonoBehaviour
                 Vector3 a, b;
                 if (moved && Ground(lastMouse, out a) && Ground(mp, out b)) { target += a - b; UpdateCam(); }
             }
-            if (Input.GetMouseButton(1)) { yaw += (mp.x - lastMouse.x) * 0.3f; pitch -= (mp.y - lastMouse.y) * 0.2f; UpdateCam(); }
             if (Input.GetMouseButtonUp(0) && !moved && !OverGui(mp)) Tap(mp);
             float w = Input.mouseScrollDelta.y; if (w != 0) { dist *= Mathf.Exp(-w * 0.1f); UpdateCam(); }
             lastMouse = mp;
         }
+        if (Input.touchCount == 0 && glide.sqrMagnitude > 0.0004f)
+        {
+            target += glide * Time.unscaledDeltaTime; UpdateCam();
+            glide *= Mathf.Exp(-5f * Time.unscaledDeltaTime);
+        }
     }
 
+    Vector3 glide;
     bool multi; Vector2 lastMouse;
     /// Punkt auf dem Boden (Höhe 0) unter einer Bildschirmposition
     bool Ground(Vector2 sp, out Vector3 p)
