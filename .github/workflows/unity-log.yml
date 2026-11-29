@@ -27,6 +27,6 @@ jobs:
             curl -sSL -H "Authorization: $H" "$base/buildtargets/$target/builds/$n/log" -o log.raw || true
             (gunzip -c log.raw 2>/dev/null || cat log.raw) > log.txt
             echo "Loggröße: $(wc -c < log.txt)"
-            grep -iE "error CS|error:|Exception|BuildFailed|Scripts have compiler errors|quota|limit|minutes" log.txt | head -60 || true
+            grep -v AssemblyUpdater log.txt | grep -iE "error CS|: error|compiler errors|NullReference|BuildFailedException" | head -60 || true
             echo "--- Ende (letzte Zeilen) ---"; tail -40 log.txt
           done
