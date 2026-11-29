@@ -121,6 +121,9 @@ public class HumanFigure : MonoBehaviour
     float phase, spd, hipBase, t0;
     float lookYaw, lookPitch, lookYawT, lookPitchT, nextLook, nextBlink, blinkEnd;
     public bool Sick;
+    /// 0 = normal, 1 = schwingt eine Axt mit beiden Armen (Holzfäller)
+    public float Chop;
+    public Transform HandR;
     float sickK;
 
     /// height: Größe in Spieleinheiten (Welt), look: Aussehen
@@ -270,6 +273,7 @@ public class HumanFigure : MonoBehaviour
         var f = Creatures.Limb(elbow, fore, 0.04f * w, fm);
         if (!look.longSleeves) Skin(f);
         var wrist = Creatures.Joint(elbow, "Hand", new Vector3(0, -fore, 0));
+        if (side < 0) HandR = wrist;
         Skin(Creatures.Ell(wrist, new Vector3(0, -0.045f, 0.005f), 0.026f, 0.05f, 0.016f, skinMat, new Vector3(0, 0, 0)));
         Skin(Creatures.Ell(wrist, new Vector3(0.018f * side, -0.03f, 0.022f), 0.011f, 0.026f, 0.011f, skinMat, new Vector3(25, 0, 0), false));  // Daumen
         return sh;
@@ -334,6 +338,18 @@ public class HumanFigure : MonoBehaviour
         shR.localRotation = Quaternion.Euler(-arm * sn + idleSway - 25f * sickK, 0, 7f + 3f * w);
         elL.localRotation = Quaternion.Euler(-(10f + 25f * w * Mathf.Max(0, -sn) + 60f * run + 55f * sickK), 0, 0);
         elR.localRotation = Quaternion.Euler(-(10f + 25f * w * Mathf.Max(0, sn) + 60f * run + 55f * sickK), 0, 0);
+        if (Chop > 0f)
+        {   // Axtschlag: ausholen über den Kopf, kräftig nach vorne unten schlagen
+            float ph = (Time.time * 1.6f + t0) % 1f;
+            float sw = ph < 0.65f ? Mathf.SmoothStep(0f, 1f, ph / 0.65f) : 1f - Mathf.Pow((ph - 0.65f) / 0.35f, 0.5f);
+            float ang = Mathf.Lerp(-55f, -165f, sw);
+            var q = Quaternion.Euler(ang, 0, 0);
+            shL.localRotation = Quaternion.Slerp(shL.localRotation, q * Quaternion.Euler(0, 0, -14f), Chop);
+            shR.localRotation = Quaternion.Slerp(shR.localRotation, q * Quaternion.Euler(0, 0, 14f), Chop);
+            elL.localRotation = Quaternion.Slerp(elL.localRotation, Quaternion.Euler(-15f, 0, 0), Chop);
+            elR.localRotation = Quaternion.Slerp(elR.localRotation, Quaternion.Euler(-15f, 0, 0), Chop);
+            spine.localRotation = spine.localRotation * Quaternion.Euler(Chop * (12f - 18f * sw), 0, 0);
+        }
 
         // Kopf: hält die Blickrichtung ruhig, schaut sich im Stehen um, blinzelt
         if (Time.time > nextLook)

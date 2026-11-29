@@ -96,7 +96,7 @@ public partial class Farm : MonoBehaviour
     List<Vector2Int> Slots()
     {
         var l = new List<Vector2Int>(FIELD_SLOTS);
-        for (int i = 0; i < AREAS.Length; i++) if (AreaOwned(i)) l.AddRange(AREAS[i].slots);
+        for (int i = 0; i < AREAS.Length; i++) if (AreaOwned(i) && i != clearingArea) l.AddRange(AREAS[i].slots);
         return l;
     }
     int OwnedAreas() { int n = 0; for (int i = 0; i < AREAS.Length; i++) if (AreaOwned(i)) n++; return n; }
@@ -334,7 +334,7 @@ public partial class Farm : MonoBehaviour
         Box(p, x0, 0, z0, x1, 0.02f, z1, ground);
         Fence(p, x0, z0, x1, z0); Fence(p, x0, z0, x0, z1); Fence(p, x0, z1, x1, z1); Fence(p, x1, z0, x1, z1);
     }
-    void Tree(Transform p, float x, float z, bool pine, float s)
+    void Tree(Transform p, float x, float z, bool pine, float s, int seed = int.MinValue)
     {
         if (pine)
         {
@@ -345,7 +345,7 @@ public partial class Farm : MonoBehaviour
         Cyl(p, x, z, 0, 0.7f * s, 0.07f * s, "#7a5230");
         // Krone aus mehreren unregelmäßigen Laubballen in drei Grüntönen
         string[] g = { "#4f9e35", "#5aaa3c", "#468f30" };
-        int seedT = Mathf.RoundToInt(x * 13 + z * 7);
+        int seedT = seed != int.MinValue ? seed : Mathf.RoundToInt(x * 13 + z * 7);
         for (int i = 0; i < 6; i++)
         {
             float a = i * 1.05f + Hash(seedT, i) * 0.8f, r = i == 0 ? 0f : 0.22f + Hash(i, seedT) * 0.12f;
@@ -370,12 +370,14 @@ public partial class Farm : MonoBehaviour
     Transform forest; int forestKey = -1;
     void BuildForest()
     {
+        if (clearingArea >= 0 && forest != null) return;   // während der Rodung bleibt der Wald stehen
         int fk = S.areas * 1000 + S.prods.Count + (S.horse ? 500 : 0);
         if (forestKey == fk && forest != null) return;
         forestKey = fk;
         if (forest != null) Destroy(forest.gameObject);
         forest = new GameObject("Wald").transform; forest.SetParent(world, false);
         var trees = Group("Baeume", forest);
+        for (int i = 0; i < AREAS.Length; i++) { areaTrees[i] = Group("GebietBaeume" + i, forest); signPos[i] = Vector3.zero; }
         for (int x = 2; x < 22; x++) for (int z = 2; z < 22; z++)
         {
             if (x >= 6 && x < 18 && z >= 6 && z < 18) continue;
@@ -384,6 +386,15 @@ public partial class Farm : MonoBehaviour
             for (int i = 0; i < AREAS.Length; i++) if (AreaOwned(i) && AREAS[i].r.Contains(new Vector2Int(x, z))) cleared = true;
             if (LotUsed(x + 0.5f, z + 0.5f)) continue;
             if (cleared) { if (Hash(z, x + 5) < 0.12f) Tree(trees, x + 0.5f, z + 0.5f, false, 0.9f); continue; }   // ein paar Schattenbäume bleiben
+            int ai = -1;
+            for (int i = 0; i < AREAS.Length; i++) if (AREAS[i].r.Contains(new Vector2Int(x, z))) ai = i;
+            if (ai >= 0)
+            {   // Bäume in käuflichen Gebieten einzeln, damit Holzfäller sie fällen können
+                var one = new GameObject("Baum").transform; one.SetParent(areaTrees[ai], false);
+                one.localPosition = new Vector3(x + 0.5f, 0, z + 0.5f);
+                Tree(one, 0, 0, Hash(z + 3, x) < 0.45f, 0.85f + Hash(z, x) * 0.3f, x * 13 + z * 7);
+                continue;
+            }
             Tree(trees, x + 0.5f, z + 0.5f, Hash(z + 3, x) < 0.45f, 0.85f + Hash(z, x) * 0.3f);
         }
         StaticBatchingUtility.Combine(trees.gameObject);
@@ -401,6 +412,7 @@ public partial class Farm : MonoBehaviour
             var b = Box(sg, pos.x - 0.48f, 0.55f, pos.y - 0.03f, pos.x + 0.48f, 0.98f, pos.y + 0.03f, "#c8925a");
             b.transform.localRotation = Quaternion.Euler(0, Mathf.Atan2(toYard.x, toYard.y) * Mathf.Rad2Deg, 0);
             var mark = Sph(sg, pos.x, 1.2f, pos.y, 0.1f, 0.1f, 0.1f, "#ffc42e", 0.5f); mark.name = "Marke";
+            signPos[i] = new Vector3(pos.x, 1.45f, pos.y); signObj[i] = sg;
         }
     }
 
@@ -409,7 +421,8 @@ public partial class Farm : MonoBehaviour
         var a = AREAS[i];
         if (AreaOwned(i) || S.lv < a.lv || S.coins < a.cost) return;
         S.coins -= a.cost; S.areas |= 1 << i; GainXP(10);
-        BuildForest(); Toast(a.name + " gehört jetzt dir! Platz für " + a.slots.Length + " neue Felder."); Commit();
+        StartClearing(i);
+        Commit();
     }
 
     // ---------- Wege, Pflanzen, Leben ----------
@@ -1180,6 +1193,7 @@ public partial class Farm : MonoBehaviour
         // Solange ein Fenster offen ist, reagieren die Knöpfe darunter nicht (kein Durchdrücken)
         bool modal = panel != "";
         GUI.enabled = !modal;
+        AreaPriceTags();
 
         // Obere Leiste: drei schmale Kapseln (Münzen, Level, Scheune) und rundes Menü-Symbol
         float mb = 40f, gap = 6f, pw = (W - 16 - mb - gap * 3) / 3f, y = top0;
