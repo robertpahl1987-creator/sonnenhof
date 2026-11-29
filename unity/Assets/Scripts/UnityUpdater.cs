@@ -159,7 +159,7 @@ public class UnityUpdater : MonoBehaviour
     void OnGUI()
     {
         if (status == null) return;
-        float s = Mathf.Max(1f, Screen.width / 720f);
+        float s = Mathf.Max(1f, Mathf.Min(Screen.width / 720f, Screen.height / 1280f));
         if (box == null)
         {
             var tex = new Texture2D(1, 1); tex.SetPixel(0, 0, new Color(0.08f, 0.12f, 0.16f, 0.94f)); tex.Apply();
@@ -170,7 +170,7 @@ public class UnityUpdater : MonoBehaviour
         }
         label.fontSize = Mathf.RoundToInt(22 * s);
         button.fontSize = Mathf.RoundToInt(22 * s);
-        float w = Screen.width * 0.86f, h = (needPermission ? 210f : failed ? 250f : ready ? 220f : 130f) * s;
+        float w = Mathf.Min(Screen.width * 0.86f, 620f * s), h = (needPermission ? 210f : failed ? 250f : ready ? 220f : 130f) * s;
         var r = new Rect((Screen.width - w) / 2f, Screen.height * 0.4f, w, h);
         GUI.Box(r, GUIContent.none, box);
         GUI.Label(new Rect(r.x + 16 * s, r.y + 12 * s, r.width - 32 * s, 44 * s), status, label);

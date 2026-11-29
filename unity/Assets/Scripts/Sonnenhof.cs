@@ -126,6 +126,9 @@ public partial class Farm : MonoBehaviour
     // ---------- Start ----------
     void Start()
     {
+        Screen.autorotateToPortrait = true; Screen.autorotateToPortraitUpsideDown = false;
+        Screen.autorotateToLandscapeLeft = true; Screen.autorotateToLandscapeRight = true;
+        Screen.orientation = ScreenOrientation.AutoRotation;
         Screen.sleepTimeout = SleepTimeout.NeverSleep;
         // Vorlage aus Resources (enthält den Standard-Shader im APK), sonst Rückfall
         baseMat = Resources.Load<Material>("SonnenhofBase");

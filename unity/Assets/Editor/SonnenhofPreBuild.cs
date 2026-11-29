@@ -18,6 +18,12 @@ public class SonnenhofPreBuild : IPreprocessBuildWithReport
     public static void AppIdentity()
     {
         PlayerSettings.productName = "Sonnenhof";
+        // Hoch- und Querformat: Spiel dreht sich mit dem Handy
+        PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
+        PlayerSettings.allowedAutorotateToPortrait = true;
+        PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+        PlayerSettings.allowedAutorotateToLandscapeLeft = true;
+        PlayerSettings.allowedAutorotateToLandscapeRight = true;
         PlayerSettings.companyName = "Robert Baasner";
         var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Icons/sonnenhof_icon.png");
         if (icon != null) PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
