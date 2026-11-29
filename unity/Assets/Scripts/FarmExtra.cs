@@ -31,6 +31,14 @@ public partial class Farm
             rec=new[]{ new Recipe{o="skewer",q=1,t=40,lv=5,ink=new[]{"corn","carrot"},inn=new[]{2,1}} } },
         new BDef{ id="pastry", name="Konditorei", desc="Feine Kuchen", lv=8, cost=1200, lot=new Vector2(19,21), wall="#ffffff", roof="#c4583a",
             rec=new[]{ new Recipe{o="cake",q=1,t=120,lv=8,ink=new[]{"bread","cream","honey"},inn=new[]{1,1,1}} } },
+        new BDef{ id="green", name="Gewächshaus", desc="Erdbeeren, Tomaten und Kürbisse – bei jedem Wetter", lv=7, cost=1500, lot=new Vector2(3,3), wall="#ffffff", roof="#cfe9f2",
+            rec=new[]{ new Recipe{o="strawberry",q=3,t=120,lv=7,ink=new string[0],inn=new int[0]}, new Recipe{o="tomato",q=3,t=100,lv=7,ink=new string[0],inn=new int[0]}, new Recipe{o="pumpkin",q=2,t=150,lv=7,ink=new string[0],inn=new int[0]} } },
+        new BDef{ id="kitchen", name="Hofküche", desc="Gerichte, die deinen Hof beschleunigen", lv=7, cost=900, lot=new Vector2(5.6f,3), wall="#f7e3c0", roof="#9a3a2a",
+            rec=new[]{ new Recipe{o="soup",q=1,t=60,lv=7,ink=new[]{"tomato","carrot"},inn=new[]{2,2}}, new Recipe{o="jam",q=1,t=50,lv=7,ink=new[]{"strawberry"},inn=new[]{3}}, new Recipe{o="stew",q=1,t=80,lv=7,ink=new[]{"pumpkin","milk","carrot"},inn=new[]{1,1,1}} } },
+        new BDef{ id="mine", name="Mine", desc="Erz, Kohle und seltene Edelsteine (Bergleute brauchen Brot)", lv=9, cost=2500, lot=new Vector2(0.4f,12), wall="#8d867c", roof="#5a5a60",
+            rec=new[]{ new Recipe{o="ore",q=2,t=90,lv=9,ink=new[]{"bread"},inn=new[]{1}}, new Recipe{o="coal",q=2,t=60,lv=9,ink=new[]{"bread"},inn=new[]{1}}, new Recipe{o="gem",q=1,t=300,lv=9,ink=new[]{"bread"},inn=new[]{3}} } },
+        new BDef{ id="smith", name="Schmiede", desc="Aus Erz und Kohle wird Werkzeug", lv=10, cost=1800, lot=new Vector2(3,5.6f), wall="#b0a89a", roof="#4a4a52",
+            rec=new[]{ new Recipe{o="tool",q=1,t=120,lv=10,ink=new[]{"ore","coal"},inn=new[]{2,1}} } },
     };
     static readonly Vector2 HORSE_LOT = new Vector2(21, 5);
     BDef BDefOf(string id) { foreach (var b in BUILDS) if (b.id == id) return b; return null; }
@@ -54,6 +62,7 @@ public partial class Farm
     void ShopExtra()
     {
         GUILayout.Space(10);
+        ShopMore();
         GUILayout.Label("<b>Neue Gebäude</b>", sLbl);
         foreach (var d in BUILDS)
         {
@@ -120,6 +129,8 @@ public partial class Farm
                     Box(g, x + 0.6f, 0.05f, z - 0.2f, x + 1.4f, 0.1f, z + 0.2f, "#c8925a");
                     for (int r = 0; r < 5; r++) Cyl(g, x - 0.9f + r * 0.12f, z + 0.9f, 0, 0.35f, 0.012f, "#5a7a3a");
                     break;
+                case "mine": case "smith": case "green": case "kitchen":
+                    BuildMore(g, d, x, z); break;
                 case "sheep":
                     House(g, x - 1f, z - 1f, 0.1f, 1.3f, 0.2f, 1.2f, 0.7f, 0.5f, d.wall, d.roof, false);
                     Fence(g, x - 1.2f, z + 0.3f, x + 1.2f, z + 0.3f); Fence(g, x + 1.2f, z - 1.2f, x + 1.2f, z + 1.2f);
@@ -176,6 +187,14 @@ public partial class Farm
         new DDef{ id="eggdeco", name="Riesen-Osterei", evt="easter", cost=6 },
         new DDef{ id="parasol", name="Sonnenschirm", evt="summer", cost=6 },
         new DDef{ id="pumpkin", name="Kürbisberg", evt="harvest", cost=6 },
+        new DDef{ id="swing", name="Omas Schaukel", evt="story" },
+        new DDef{ id="workbench", name="Opas Werkbank", evt="story" },
+        new DDef{ id="windwheel", name="Windrad", evt="story" },
+        new DDef{ id="gazebo", name="Omas Pavillon", evt="story" },
+        new DDef{ id="goldstatue", name="Goldene Event-Statue", evt="pass" },
+        new DDef{ id="cupgold", name="Goldpokal", evt="award" },
+        new DDef{ id="cupsilver", name="Silberpokal", evt="award" },
+        new DDef{ id="cupbronze", name="Bronzepokal", evt="award" },
     };
     DDef DecoDef(string id) { foreach (var d in DECOS) if (d.id == id) return d; return null; }
     string placing = null; int moveIdx = -1;
@@ -248,6 +267,7 @@ public partial class Farm
                     Cyl(g, 0, 0, 0, 1.2f, 0.02f, "#ffffff"); var top = Prim(PrimitiveType.Sphere, g, new Vector3(0, 1.15f, 0), new Vector3(1.3f, 0.35f, 1.3f), "#e64b5c"); break;
                 case "pumpkin":
                     for (int k = 0; k < 4; k++) Sph(g, (k % 2) * 0.3f - 0.15f, 0.14f + (k / 3) * 0.22f, (k / 2 % 2) * 0.28f - 0.14f, 0.16f, 0.13f, 0.16f, "#ff8a3d", 0.3f); break;
+                default: DecoMore(g, d.k); break;
             }
         }
     }
@@ -278,6 +298,7 @@ public partial class Farm
         var e = CurrentEvent();
         if (e != null) { int tk = 1; foreach (var x in o.it) if (x.k == e.good) tk++; S.tokens += tk; Toast("+" + tk + " Event-Marke" + (tk > 1 ? "n" : "")); }
         foreach (var x in o.it) Track("sold:" + x.k, x.n);
+        OrderMore(o);
     }
 
     // ---------- Wochen-Aufgabe ----------
@@ -457,19 +478,24 @@ public partial class Farm
         var e = CurrentEvent();
         var items = new List<KeyValuePair<string, string>>();
         items.Add(new KeyValuePair<string, string>("Freunde", "online"));
-        if (S.lastDay != Today()) items.Add(new KeyValuePair<string, string>("Bonus", "daily"));
+        if (S.lastDay != Today()) items.Add(new KeyValuePair<string, string>("Bonus!", "daily"));
         items.Add(new KeyValuePair<string, string>(S.wheelDay != Today() ? "Rad!" : "Rad", "wheel"));
         items.Add(new KeyValuePair<string, string>("Woche", "week"));
         if (e != null) items.Add(new KeyValuePair<string, string>("Event", "event"));
         if (TraderHere()) items.Add(new KeyValuePair<string, string>("Händler", "trader"));
+        if (StormOpen()) items.Add(new KeyValuePair<string, string>("Gewitter!", "storm"));
+        if (DroughtOpen()) items.Add(new KeyValuePair<string, string>("Gießen!", "drought"));
+        items.Add(new KeyValuePair<string, string>(StoryReady() ? "Geschichte!" : "Geschichte", "story"));
+        if (S.lv >= 5) items.Add(new KeyValuePair<string, string>(S.showMonth != MonthId() ? "Schau!" : "Schau", "show"));
+        items.Add(new KeyValuePair<string, string>("Foto", "photo"));
         // Runde Bild-Knöpfe mit kleiner Beschriftung darunter
-        float bw = 50f, step = 68f;
+        float bw = items.Count > 9 ? 42f : 48f, step = items.Count > 9 ? 56f : 64f;
         for (int i = 0; i < items.Count; i++)
         {
             string k = items[i].Value; if (k == "event" && e != null) k = "event_" + e.id;
             var r = new Rect(W - 8 - bw, y + i * step, bw, bw);
             var hit = new Rect(r.x - 4, r.y, bw + 8, step - 4); guiRects.Add(hit);
-            bool hot = items[i].Value == "daily" || (items[i].Value == "wheel" && S.wheelDay != Today());
+            bool hot = items[i].Key.EndsWith("!");
             float pulse = hot ? 1f + Mathf.Sin(Time.time * 5f) * 0.05f : 1f;
             var ir = new Rect(r.center.x - bw * pulse / 2f, r.center.y - bw * pulse / 2f, bw * pulse, bw * pulse);
             GUI.DrawTexture(ir, SideIcon(k));
@@ -478,7 +504,11 @@ public partial class Farm
             var cr = new Rect(r.x - 10, r.yMax + 1, bw + 20, 14);
             GUI.Label(new Rect(cr.x + 1, cr.y + 1, cr.width, cr.height), "<color=#00000099>" + cap + "</color>", sCap);
             GUI.Label(cr, cap, sCap);
-            if (GUI.Button(hit, GUIContent.none, GUIStyle.none)) { panel = items[i].Value; scroll = Vector2.zero; wheelResult = -1; if (panel == "online") { SyncNow(); LoadTab(); } }
+            if (GUI.Button(hit, GUIContent.none, GUIStyle.none))
+            {
+                if (items[i].Value == "photo") photoMode = true;
+                else { panel = items[i].Value; scroll = Vector2.zero; wheelResult = -1; if (panel == "online") { SyncNow(); LoadTab(); } }
+            }
         }
         // Wetter und Uhrzeit links
         var n = DateTime.Now;
@@ -501,6 +531,7 @@ public partial class Farm
     bool PanelExtra(long t)
     {
         if (OnlinePanel()) return true;
+        if (MorePanel(t)) return true;
         if (panel == "prod")
         {
             if (panelIdx < 0 || panelIdx >= S.prods.Count) { panel = ""; return true; }
@@ -521,6 +552,7 @@ public partial class Farm
                     p.q.Add(new Job { o = rc.o, q = rc.q, s = s, e = s + secs * 1000L }); Commit();
                 }
             }
+            ProdMore(p, d);
             GUILayout.Space(8);
             if (p.lv < 5) { int c = UpgradeCost(d, p); if (Row("Ausbauen auf Stufe " + (p.lv + 1) + " · 10 % schneller, +1 Platz", c + " Münzen", S.coins >= c)) { S.coins -= c; p.lv++; GainXP(5); RebuildExtra(); Toast(d.name + " Stufe " + p.lv + "!"); Commit(); } }
             else GUILayout.Label("Höchste Stufe erreicht.", sLbl);
@@ -581,10 +613,11 @@ public partial class Farm
             GUILayout.Label("<b>Event-Laden</b>", sLbl);
             foreach (var d in DECOS)
             {
-                if (d.evt == "") continue;
+                if (d.evt == "" || d.evt == "story" || d.evt == "pass" || d.evt == "award") continue;
                 bool now = d.evt == e.id;
                 if (Row(d.name + (now ? "" : " · nur im " + EvtName(d.evt)), d.cost + " Marken", now && S.tokens >= d.cost, 120)) { S.tokens -= d.cost; StartPlacing(d.id); }
             }
+            PassSection();
             return true;
         }
         if (panel == "trader")
@@ -685,6 +718,11 @@ public partial class Farm
             else if (k == "week") bg = C("#e4f1ff");
             else if (k == "trader") bg = C("#efe4d0");
             else if (k.StartsWith("event")) bg = C("#e6f6dc");
+            else if (k == "story") bg = C("#f3e3cf");
+            else if (k == "show") bg = C("#fff1c4");
+            else if (k == "storm") bg = C("#d8dde6");
+            else if (k == "drought") bg = C("#ffe6c4");
+            else if (k == "photo") bg = C("#e8e8ee");
             c = Color.Lerp(bg, Color.white, Mathf.Clamp01(-y / 60f));
             if (d > 27f) c = rim;
             if (d > 30.5f) c = Color.Lerp(rim, Color.black, 0.25f);
@@ -765,6 +803,42 @@ public partial class Farm
                 if (d < 11f) f = C("#ffc93a");
                 else if (d < 22f && Mathf.Cos(ang * 8f) > 0.55f && d > 13f) f = C("#ff9f1a");
             }
+            else if (k == "story")
+            {   // aufgeschlagenes Buch
+                if (y > -12 && y < 14 && Mathf.Abs(x) < 20 && Mathf.Abs(x) > 1f) { float lift = Mathf.Abs(x) * 0.18f; if (y > -12 + lift - 4f && y < 14 - lift * 0.3f) f = Color.white; }
+                if (Mathf.Abs(x) < 21 && y >= 12 && y < 16 - Mathf.Abs(x) * 0.0f) f = C("#8a3a2a");
+                if (Mathf.Abs(x) <= 1.2f && y > -14 && y < 16) f = C("#8a3a2a");
+                for (int ln = 0; ln < 4; ln++) { float ly = -5 + ln * 4.5f; if (Mathf.Abs(y - ly) < 0.8f && Mathf.Abs(x) > 4 && Mathf.Abs(x) < 17) f = C("#9a8a70"); }
+            }
+            else if (k == "show")
+            {   // Pokal
+                if (y > -18 && y < 2 && Mathf.Abs(x) < 13 - (y + 18) * 0.35f) f = C("#e0a820");
+                if (y > -18 && y < -14 && Mathf.Abs(x) < 14) f = C("#c8901a");
+                float hl = Mathf.Sqrt((Mathf.Abs(x) - 14) * (Mathf.Abs(x) - 14) + (y + 10) * (y + 10)); if (hl < 5.5f && hl > 2.5f) f = C("#e0a820");
+                if (y >= 2 && y < 10 && Mathf.Abs(x) < 2.5f) f = C("#c8901a");
+                if (y >= 10 && y < 16 && Mathf.Abs(x) < 10) f = C("#7a4e2a");
+                if (y > -14 && y < -6 && x > -8 && x < -4) f = C("#ffe58a");
+            }
+            else if (k == "storm")
+            {   // Wolke mit Blitz
+                float c1 = Mathf.Sqrt((x + 7) * (x + 7) + (y + 4) * (y + 4)), c2 = Mathf.Sqrt((x - 5) * (x - 5) + (y + 7) * (y + 7)), c3 = Mathf.Sqrt((x - 12) * (x - 12) + (y + 1) * (y + 1));
+                if (c1 < 9 || c2 < 10 || c3 < 7 || (Mathf.Abs(x) < 16 && y > -4 && y < 4)) f = C("#6b7280");
+                if (y > 2 && y < 20 && Mathf.Abs(x - (2 - (y - 2) * 0.5f) - (y > 10 ? 6 : 0)) < 2.6f) f = C("#ffd23f");
+            }
+            else if (k == "drought")
+            {   // Gießkanne mit Tropfen
+                if (y > -6 && y < 14 && Mathf.Abs(x + 3) < 10) f = C("#4aa0d8");
+                if (x > 6 && x < 20 && Mathf.Abs(y - (2 - (x - 6) * 0.7f)) < 2.2f) f = C("#3a8ac4");
+                float hd = Mathf.Sqrt((x + 3) * (x + 3) + (y + 8) * (y + 8)); if (hd < 9 && hd > 6 && y < -6) f = C("#3a8ac4");
+                float dr = Mathf.Sqrt((x - 21) * (x - 21) + (y - 2) * (y - 2) * 1.6f); if (dr < 3.2f) f = C("#7fc8f0");
+            }
+            else if (k == "photo")
+            {   // Kamera
+                if (Mathf.Abs(x) < 19 && y > -9 && y < 14) f = C("#3a3a44");
+                if (Mathf.Abs(x + 2) < 7 && y > -14 && y <= -9) f = C("#3a3a44");
+                if (d < 9.5f) f = C("#cfd6e0"); if (d < 7f) f = C("#2a3a5a"); if (Mathf.Sqrt((x + 2) * (x + 2) + (y + 2) * (y + 2)) < 2.5f) f = C("#9ab8e8");
+                if (x > 11 && x < 16 && y > -6 && y < -3) f = C("#ffd23f");
+            }
             else if (k.StartsWith("event"))
             {   // Ähre / Erntefest
                 if (Mathf.Abs(x - y * 0.15f) < 1.4f && y > -4 && y < 20) f = C("#a8812f");
@@ -789,6 +863,7 @@ public partial class Farm
     bool ActExtra(string kind, int idx)
     {
         long t = Now();
+        if (ActMore(kind, idx)) return true;
         if (kind == "prod")
         {
             if (idx < 0 || idx >= S.prods.Count) return true;
@@ -810,6 +885,7 @@ public partial class Farm
         UpdateSky();
         if (S.lastDay != Today()) panel = "daily";
         if (Online) SyncNow();
+        StartMore();
     }
 
     float skyT;
@@ -821,12 +897,14 @@ public partial class Farm
             foreach (var f in S.fields) if (f.c != "" && f.e > Now()) f.e -= 125;
         SyncTrader();
         if (Time.time > skyT) { skyT = Time.time + 20f; UpdateSky(); }
+        TickMore();
     }
 
     void UpdateExtra()
     {
         UpdateRain();
         UpdateOnline();
+        UpdateMore();
         if (wheelSpeed > 0f)
         {
             wheelAngle = (wheelAngle + wheelSpeed * Time.deltaTime) % 360f;

@@ -26,7 +26,7 @@ public partial class Farm
     [Serializable] class RBoard { public string name, title; public int level, score; public bool me; }
     [Serializable] class RBoards { public bool ok; public RBoard[] items; }
     [Serializable] class RVisit { public bool ok; public string msg, name, title, farm; public int level, likes; }
-    [Serializable] class RFarm { public int lv, fields, deco, areas, chicken, cow; public string crops, prods, title; public bool horse; }
+    [Serializable] class RFarm { public int lv, fields, deco, areas, chicken, cow; public string crops, prods, title, wish; public bool horse; }
 
     // ---------- Zustand ----------
     string OnId { get { return PlayerPrefs.GetString("sh_on_id", ""); } }
@@ -116,7 +116,7 @@ public partial class Farm
         var prods = new StringBuilder(); foreach (var p in S.prods) prods.Append(p.id).Append(':').Append(p.lv).Append(',');
         return "{\"lv\":" + S.lv + ",\"fields\":" + S.fields.Count + ",\"crops\":" + J(crops.ToString()) + ",\"prods\":" + J(prods.ToString()) +
                ",\"deco\":" + S.deco.Count + ",\"areas\":" + OwnedAreas() + ",\"chicken\":" + Count("chicken") + ",\"cow\":" + Count("cow") +
-               ",\"horse\":" + (S.horse ? "true" : "false") + ",\"title\":" + J(S.title) + "}";
+               ",\"horse\":" + (S.horse ? "true" : "false") + ",\"title\":" + J(S.title) + ",\"wish\":" + J(S.wishK != "" ? S.wishK + ":" + S.wishN : "") + "}";
     }
     void SyncNow()
     {
@@ -144,6 +144,14 @@ public partial class Farm
                     case "like": S.coins += it.coins; msgs.Add(it.@from + " gefällt dein Hof (+" + it.coins + " Münzen)"); break;
                     case "village": S.coins += it.coins; msgs.Add("Dorf-Belohnung von " + it.@from + ": +" + it.coins + " Münzen"); break;
                     case "friend": msgs.Add(it.@from + " ist jetzt dein Freund"); break;
+                    case "wish":
+                        if (NAME.ContainsKey(it.item))
+                        {
+                            if (Used() + it.qty <= S.cap) Add(it.item, it.qty); else S.coins += VAL[it.item] * it.qty;
+                            msgs.Add(it.@from + " hat deinen Wunsch erfüllt: " + it.qty + "× " + NAME[it.item]);
+                            if (S.wishK == it.item) S.wishK = "";
+                        }
+                        break;
                     case "help":
                         long t = Now(); bool sped = false;
                         foreach (var f in S.fields) if (f.c != "" && f.e > t) { f.e = t + (f.e - t) / 2; sped = true; }
@@ -170,6 +178,7 @@ public partial class Farm
         if (onTab == "friends") Rpc("sh_friends_list", Me(), s => { var r = Parse<RFriends>(s); if (r != null && r.items != null) friends = r.items; }, "Lade Freunde …");
         else if (onTab == "market") Rpc("sh_trades_list", Me(), s => { var r = Parse<RTrades>(s); if (r != null && r.items != null) trades = r.items; }, "Lade Markt …");
         else if (onTab == "village") Rpc("sh_village_info", Me(), s => { village = Parse<RVillage>(s); }, "Lade Nachbarschaft …");
+        else if (onTab == "contest") LoadContest();
         else if (onTab == "board") Rpc("sh_leaderboard", Me() + ",\"p_week\":" + WeekNow(), s => { var r = Parse<RBoards>(s); if (r != null && r.items != null) board = r.items; }, "Lade Rangliste …");
     }
 
@@ -192,14 +201,15 @@ public partial class Farm
         }
 
         GUILayout.BeginHorizontal();
-        string[] keys = { "friends", "market", "village", "board" }, labels = { "Freunde", "Markt", "Dorf", "Rangliste" };
-        for (int i = 0; i < 4; i++)
+        string[] keys = { "friends", "market", "village", "board", "contest" }, labels = { "Freunde", "Markt", "Dorf", "Liste", "Höfe" };
+        for (int i = 0; i < 5; i++)
             if (GUILayout.Button(labels[i], onTab == keys[i] ? sBtn : sBtnSec, GUILayout.Height(38))) { onTab = keys[i]; LoadTab(); }
         GUILayout.EndHorizontal();
         GUILayout.Space(6);
         if (onTab == "friends") FriendsTab();
         else if (onTab == "market") MarketTab();
         else if (onTab == "village") VillageTab();
+        else if (onTab == "contest") ContestTab();
         else BoardTab();
         return true;
     }
@@ -224,6 +234,7 @@ public partial class Farm
             GUILayout.Space(6); GUILayout.Label("<b>Neuigkeiten</b>", sLbl);
             for (int i = 0; i < Mathf.Min(5, inboxLog.Count); i++) GUILayout.Label("<size=12>· " + inboxLog[i] + "</size>", sLbl);
         }
+        WishEditor();
         GUILayout.Space(8);
         GUILayout.Label("<b>Deine Freunde</b> (" + friends.Length + ")", sLbl);
         if (friends.Length == 0) GUILayout.Label("<size=13>Noch keine Freunde. Schick deinen Code an Freunde oder gib ihren Code oben ein.</size>", sLbl);
@@ -281,6 +292,8 @@ public partial class Farm
         GUI.enabled = true;
         GUILayout.EndHorizontal();
         GUI.enabled = fr == null || fr.gift; if (GUILayout.Button("Geschenk schicken", sBtnSec, GUILayout.Height(40))) Act2(visitingId, "gift"); GUI.enabled = true;
+        VisitWish(f.wish);
+        VisitVote();
         GUILayout.Space(6);
         if (GUILayout.Button("Zurück", sBtnSec, GUILayout.Height(38))) { panel = "online"; LoadTab(); }
         if (GUILayout.Button("<size=12>Freundschaft beenden</size>", sBtnSec, GUILayout.Height(32)))
