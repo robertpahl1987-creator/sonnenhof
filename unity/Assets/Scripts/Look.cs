@@ -92,11 +92,11 @@ public static class Look
             case Kind.Grass:
             {
                 float big = Fbm(u, v, 3, 3, 1), mid = Fbm(u, v, 12, 3, 2), fine = H(x, y, 3);
-                Color lush = new Color(0.30f, 0.50f, 0.18f), dry = new Color(0.56f, 0.58f, 0.30f), dark = new Color(0.20f, 0.36f, 0.13f);
+                Color lush = new Color(0.38f, 0.60f, 0.22f), dry = new Color(0.62f, 0.64f, 0.34f), dark = new Color(0.28f, 0.47f, 0.17f);
                 Color c = Color.Lerp(lush, dry, Mathf.Clamp01((big - 0.45f) * 2.2f));
                 c = Color.Lerp(c, dark, Mathf.Clamp01((0.5f - mid) * 1.6f));
-                c *= 0.88f + fine * 0.24f;                              // einzelne Halme
-                if (H(x / 3, y / 3, 9) > 0.992f) c = Color.Lerp(c, new Color(0.95f, 0.92f, 0.7f), 0.6f); // kleine Blüten
+                c *= 0.92f + fine * 0.16f;                              // einzelne Halme
+                if (H(x / 3, y / 3, 9) > 0.997f) c = Color.Lerp(c, new Color(0.95f, 0.92f, 0.7f), 0.6f); // kleine Blüten
                 return c;
             }
             case Kind.Soil:

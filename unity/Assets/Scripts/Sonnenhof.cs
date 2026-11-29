@@ -1139,7 +1139,7 @@ public partial class Farm : MonoBehaviour
     {
         if (sBox != null) return;
         var ink = C("#2e2410");
-        tCard = Round(new Color(1f, 0.985f, 0.95f, 0.97f), 14, new Color(0.83f, 0.76f, 0.62f, 1f));
+        tCard = Round(new Color(1f, 0.985f, 0.95f, 1f), 14, new Color(0.83f, 0.76f, 0.62f, 1f));
         tGold = Round(C("#ffc42e"), 10, C("#d99a10")); tGreen = Round(C("#5cb83a"), 10, C("#3f8f25"));
         tSec = Round(C("#f3ead6"), 10, C("#d8c9a6")); tDark = Round(new Color(0.16f, 0.12f, 0.05f, 0.9f), 12);
         tPill = Round(new Color(1f, 0.985f, 0.95f, 0.94f), 16, new Color(0.8f, 0.72f, 0.56f, 1f));
@@ -1156,7 +1156,7 @@ public partial class Farm : MonoBehaviour
         sBtnSec = new GUIStyle(sBtn); sBtnSec.normal.background = tSec; sBtnSec.hover.background = tSec;
         sLbl = new GUIStyle(GUI.skin.label) { fontSize = 15, wordWrap = true, richText = true }; sLbl.normal.textColor = ink;
         sBig = new GUIStyle(sLbl) { fontSize = 20, fontStyle = FontStyle.Bold };
-        sToast = new GUIStyle(GUI.skin.box) { fontSize = 14, wordWrap = true, alignment = TextAnchor.MiddleCenter, border = new RectOffset(13, 13, 13, 13), padding = new RectOffset(12, 12, 6, 6) };
+        sToast = new GUIStyle(GUI.skin.box) { fontSize = 14, wordWrap = true, richText = true, alignment = TextAnchor.MiddleCenter, border = new RectOffset(13, 13, 13, 13), padding = new RectOffset(12, 12, 6, 6) };
         sToast.normal.background = tDark; sToast.normal.textColor = Color.white;
         sPill = new GUIStyle { border = new RectOffset(17, 17, 17, 17) }; sPill.normal.background = tPill;
         sNum = new GUIStyle(GUI.skin.label) { fontSize = 15, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft, clipping = TextClipping.Overflow, wordWrap = false };
@@ -1206,9 +1206,10 @@ public partial class Farm : MonoBehaviour
         }
         SideButtons(W, top0 + 48);
         if (panel != "") DrawPanel(W, H);
+        if (panel == "wheel") DrawWheelAbs();
         if (Time.time < toastT) GUI.Box(new Rect(W / 2 - 150, top0 + 50, 300, 38), toast, sToast);
     }
-    int menuTab; bool confirmReset;
+    int menuTab; bool confirmReset; Rect panelRect;
     Texture2D tDimT; Texture2D tDim { get { if (tDimT == null) tDimT = Tex(new Color(0.05f, 0.04f, 0.02f, 0.45f)); return tDimT; } }
     Texture2D tDarkLineT; Texture2D tDarkLine { get { if (tDarkLineT == null) tDarkLineT = Round(C("#4a3a1c"), 1); return tDarkLineT; } }
 
@@ -1333,7 +1334,7 @@ public partial class Farm : MonoBehaviour
         var full = new Rect(0, 0, W, H); guiRects.Add(full);
         GUI.DrawTexture(full, tDim);
         float ww = Mathf.Min(W - 24, 420f), wh = Mathf.Min(H * 0.68f, 620f);
-        var r = new Rect((W - ww) / 2f, (H - wh) / 2f, ww, wh);
+        var r = new Rect((W - ww) / 2f, (H - wh) / 2f, ww, wh); panelRect = r;
         if (Event.current.type == EventType.MouseDown && !r.Contains(Event.current.mousePosition)) { panel = ""; Event.current.Use(); return; }
         GUI.Box(r, "", sBox);
         GUILayout.BeginArea(new Rect(r.x + 14, r.y + 10, r.width - 28, r.height - 20));

@@ -472,7 +472,8 @@ public partial class Farm
         // Wetter und Uhrzeit links
         var n = DateTime.Now;
         string wtxt = (raining ? "Regen" : n.Hour >= 21 || n.Hour < 6 ? "Nacht" : "Sonnig") + " · " + n.ToString("HH:mm") + (raining ? " · Felder wachsen schneller" : "");
-        GUI.Label(new Rect(10, y, W - bw - 30, 18), "<size=11>" + wtxt + "</size>", sSmall);
+        var wr = new Rect(8, y, Mathf.Min(W - bw - 24, 12f + wtxt.Length * 6.6f), 22);
+        GUI.Box(wr, "<size=11>" + wtxt + "</size>", sToast);
         if (placing != null)
         {
             var pr = new Rect(W / 2 - 110, y + 30, 220, 36); guiRects.Add(pr);
@@ -540,9 +541,7 @@ public partial class Farm
         if (panel == "wheel")
         {
             GUILayout.Label("Glücksrad", sBig);
-            GUILayout.Space(260);
-            var area = GUILayoutUtility.GetLastRect();
-            DrawWheel(new Vector2(area.center.x, area.y + 130), 115f);
+            GUILayout.Space(300);   // Platz für das Rad (wird über dem Fenster gezeichnet)
             if (wheelSpeed <= 0f)
             {
                 if (S.wheelDay != Today()) { if (GUILayout.Button("Drehen!", sBtn, GUILayout.Height(46))) { S.wheelDay = Today(); wheelSpeed = 900f + (float)rng.NextDouble() * 500f; wheelResult = -1; Save(); } }
@@ -601,22 +600,56 @@ public partial class Farm
     }
     string EvtName(string id) { foreach (var e in EVENTS) if (e.id == id) return e.name; return id; }
 
-    void DrawWheel(Vector2 c, float r)
+    // Glücksrad: eigene Textur mit 8 Feldern, gedreht über eine eigene Matrix (unabhängig vom Fenster-Layout)
+    Texture2D tWheel, tPointer;
+    void MakeWheelTex()
     {
-        int n = WHEEL.Length;
-        var old = GUI.matrix;
+        const int N = 256; int n = WHEEL.Length; float seg = 360f / n;
+        tWheel = new Texture2D(N, N, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+        Color a = C("#ffc93a"), b = C("#fff4dc"), rim = C("#8a5a30"), line = C("#c99a40");
+        for (int y = 0; y < N; y++) for (int x = 0; x < N; x++)
+        {
+            float dx = x + 0.5f - N / 2f, dy = (N - 1 - y) + 0.5f - N / 2f, d = Mathf.Sqrt(dx * dx + dy * dy);
+            // Winkel im Uhrzeigersinn von oben (Bildschirm: y nach unten)
+            float ang = (Mathf.Atan2(dx, -dy) * Mathf.Rad2Deg + 360f + seg / 2f) % 360f;
+            int k = (int)(ang / seg);
+            float inSeg = ang - k * seg;
+            Color c = k % 2 == 0 ? a : b;
+            if (inSeg < 1.2f || inSeg > seg - 1.2f) c = line;
+            if (d > N / 2f - 10) c = rim;
+            if (d < 20) c = rim; if (d < 14) c = C("#ffdb6e");
+            c.a = Mathf.Clamp01(N / 2f - d);
+            tWheel.SetPixel(x, y, c);
+        }
+        tWheel.Apply();
+        tPointer = new Texture2D(32, 32, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
+        for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++)
+        {
+            float half = (y / 31f) * 15f;   // Spitze unten
+            bool inside = Mathf.Abs(x - 15.5f) <= half;
+            tPointer.SetPixel(x, y, inside ? C("#d6302a") : Color.clear);
+        }
+        tPointer.Apply();
+    }
+
+    void DrawWheelAbs()
+    {
+        if (tWheel == null) MakeWheelTex();
+        float r = Mathf.Min(130f, panelRect.width * 0.36f);
+        var c = new Vector2(panelRect.center.x, panelRect.y + 70f + r);
+        int n = WHEEL.Length; float seg = 360f / n;
+        var baseM = GUI.matrix;
+        GUI.matrix = baseM * Matrix4x4.TRS(c, Quaternion.Euler(0, 0, wheelAngle), Vector3.one) * Matrix4x4.TRS(-c, Quaternion.identity, Vector3.one);
+        GUI.DrawTexture(new Rect(c.x - r, c.y - r, 2 * r, 2 * r), tWheel);
         for (int i = 0; i < n; i++)
         {
-            float a = wheelAngle + i * 360f / n;
-            GUIUtility.RotateAroundPivot(a, c);
-            var seg = new Rect(c.x - 34, c.y - r, 68, r);
-            GUI.Box(seg, "", i % 2 == 0 ? sBtn : sBtnSec);
-            GUI.Label(new Rect(c.x - 40, c.y - r + 6, 80, 60), "<size=11><b>" + WHEEL[i] + "</b></size>", sNumCenter);
-            GUI.matrix = old;
+            GUI.matrix = baseM * Matrix4x4.TRS(c, Quaternion.Euler(0, 0, wheelAngle + i * seg), Vector3.one) * Matrix4x4.TRS(-c, Quaternion.identity, Vector3.one);
+            GUI.Label(new Rect(c.x - 34, c.y - r + 14, 68, 50), "<size=11><b>" + WHEEL[i] + "</b></size>", sNumCenter);
         }
-        GUI.Box(new Rect(c.x - 22, c.y - 22, 44, 44), "", sBarBtn);
-        GUI.Box(new Rect(c.x - 6, c.y - r - 16, 12, 22), "", sBtn);   // Zeiger
+        GUI.matrix = baseM;
+        GUI.DrawTexture(new Rect(c.x - 12, c.y - r - 14, 24, 26), tPointer);
     }
+
     GUIStyle sNumCenterS;
     GUIStyle sNumCenter { get { if (sNumCenterS == null) { sNumCenterS = new GUIStyle(sNum) { alignment = TextAnchor.UpperCenter, wordWrap = true, richText = true }; } return sNumCenterS; } }
 
@@ -670,8 +703,8 @@ public partial class Farm
             {
                 int n = WHEEL.Length; float seg = 360f / n;
                 // Segment unter dem Zeiger oben: Winkel so, dass a = 0 bei Segment i
-                float a = ((-wheelAngle % 360f) + 360f + seg / 2f) % 360f;
-                wheelResult = Mathf.Clamp((int)(a / seg), 0, n - 1);
+                float a = ((-wheelAngle % 360f) + 360f) % 360f;      // Feld unter dem Zeiger oben
+                wheelResult = Mathf.RoundToInt(a / seg) % n;
                 GiveWheel(wheelResult);
             }
         }
