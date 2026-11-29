@@ -43,6 +43,7 @@ public partial class Farm
         if (S.ship.Count == 0) NewShip();
         RebuildMore();
         ApplySeason();
+        StartComfort();
     }
 
     void RebuildMore()
@@ -1086,6 +1087,7 @@ public partial class Farm
     // =====================================================================
     bool ActMore(string kind, int idx)
     {
+        if (ComfortAct(kind, idx)) return true;
         if (kind == "chest") { OpenChest(idx); return true; }
         if (kind == "pet") { panel = "pet"; scroll = Vector2.zero; return true; }
         if (kind == "ship") { panel = "ship"; scroll = Vector2.zero; return true; }
@@ -1095,7 +1097,7 @@ public partial class Farm
     }
     bool MorePanel(long t)
     {
-        return PetPanel() || FishingPanel() || ShipPanel() || StallPanel() || AnimalsPanel() || ShowPanel() || GuestPanel() || StoryPanel() || WeatherPanel();
+        return ComfortPanel() || PetPanel() || FishingPanel() || ShipPanel() || StallPanel() || AnimalsPanel() || ShowPanel() || GuestPanel() || StoryPanel() || WeatherPanel();
     }
     void OrderMore(Order o)
     {
@@ -1106,7 +1108,7 @@ public partial class Farm
     float moreTick;
     void TickMore()
     {
-        TickBuff(); TickWeather(); TickHelper(); TickStall();
+        TickBuff(); TickWeather(); TickHelper(); TickStall(); TickComfort();
         if (Time.time > moreTick)
         {
             moreTick = Time.time + 10f;
@@ -1119,7 +1121,7 @@ public partial class Farm
     }
     void UpdateMore()
     {
-        UpdatePet(); UpdateHelper(); UpdateCustomers(); UpdateSeasonFx(); UpdateWeatherFx();
+        UpdatePet(); UpdateHelper(); UpdateCustomers(); UpdateSeasonFx(); UpdateWeatherFx(); UpdateComfort();
         if (moreRoot != null)
             foreach (Transform c in moreRoot) { var m = c.Find("Marke"); if (m != null && c != petT) m.localPosition = new Vector3(0, (c.name == "Gast" ? 1.3f : 0.75f) + Mathf.Sin(Time.time * 3f) * 0.06f, 0); }
     }

@@ -479,21 +479,33 @@ public partial class Farm
         var items = new List<KeyValuePair<string, string>>();
         items.Add(new KeyValuePair<string, string>("Freunde", "online"));
         if (S.lastDay != Today()) items.Add(new KeyValuePair<string, string>("Bonus!", "daily"));
-        items.Add(new KeyValuePair<string, string>(S.wheelDay != Today() ? "Rad!" : "Rad", "wheel"));
-        items.Add(new KeyValuePair<string, string>("Woche", "week"));
+        bool wheelHot = S.wheelDay != Today();
+        if (wheelHot) items.Add(new KeyValuePair<string, string>("Rad!", "wheel"));
         if (e != null) items.Add(new KeyValuePair<string, string>("Event", "event"));
         if (TraderHere()) items.Add(new KeyValuePair<string, string>("Händler", "trader"));
         if (StormOpen()) items.Add(new KeyValuePair<string, string>("Gewitter!", "storm"));
         if (DroughtOpen()) items.Add(new KeyValuePair<string, string>("Gießen!", "drought"));
-        items.Add(new KeyValuePair<string, string>(StoryReady() ? "Geschichte!" : "Geschichte", "story"));
-        if (S.lv >= 5) items.Add(new KeyValuePair<string, string>(S.showMonth != MonthId() ? "Schau!" : "Schau", "show"));
-        items.Add(new KeyValuePair<string, string>("Foto", "photo"));
+        bool storyHot = StoryReady(), showHot = S.lv >= 5 && S.showMonth != MonthId(), paperHot = !PaperDone();
+        if (storyHot) items.Add(new KeyValuePair<string, string>("Geschichte!", "story"));
+        if (showHot) items.Add(new KeyValuePair<string, string>("Schau!", "show"));
+        if (paperHot) items.Add(new KeyValuePair<string, string>("Zeitung!", "paper"));
+        if (sideMore)
+        {
+            if (!wheelHot) items.Add(new KeyValuePair<string, string>("Rad", "wheel"));
+            items.Add(new KeyValuePair<string, string>("Woche", "week"));
+            if (!storyHot) items.Add(new KeyValuePair<string, string>("Geschichte", "story"));
+            if (!showHot && S.lv >= 5) items.Add(new KeyValuePair<string, string>("Schau", "show"));
+            if (!paperHot) items.Add(new KeyValuePair<string, string>("Zeitung", "paper"));
+            items.Add(new KeyValuePair<string, string>("Tagebuch", "diary"));
+            items.Add(new KeyValuePair<string, string>("Foto", "photo"));
+        }
+        items.Add(new KeyValuePair<string, string>(sideMore ? "Weniger" : "Mehr", "more"));
         // Runde Bild-Knöpfe mit kleiner Beschriftung darunter
         float bw = items.Count > 9 ? 42f : 48f, step = items.Count > 9 ? 56f : 64f;
         for (int i = 0; i < items.Count; i++)
         {
             string k = items[i].Value; if (k == "event" && e != null) k = "event_" + e.id;
-            var r = new Rect(W - 8 - bw, y + i * step, bw, bw);
+            var r = new Rect(LeftHand ? 8 : W - 8 - bw, y + i * step, bw, bw);
             var hit = new Rect(r.x - 4, r.y, bw + 8, step - 4); guiRects.Add(hit);
             bool hot = items[i].Key.EndsWith("!");
             float pulse = hot ? 1f + Mathf.Sin(Time.time * 5f) * 0.05f : 1f;
@@ -506,14 +518,17 @@ public partial class Farm
             GUI.Label(cr, cap, sCap);
             if (GUI.Button(hit, GUIContent.none, GUIStyle.none))
             {
+                Sfx("click");
                 if (items[i].Value == "photo") photoMode = true;
+                else if (items[i].Value == "more") sideMore = !sideMore;
                 else { panel = items[i].Value; scroll = Vector2.zero; wheelResult = -1; if (panel == "online") { SyncNow(); LoadTab(); } }
             }
         }
         // Wetter und Uhrzeit links
         var n = DateTime.Now;
         string wtxt = (raining ? "Regen" : n.Hour >= 21 || n.Hour < 6 ? "Nacht" : "Sonnig") + " · " + n.ToString("HH:mm") + (raining ? " · Felder wachsen schneller" : "");
-        var wr = new Rect(8, y, Mathf.Min(W - bw - 24, 12f + wtxt.Length * 6.6f), 22);
+        float ww2 = Mathf.Min(W - bw - 24, 12f + wtxt.Length * 6.6f);
+        var wr = new Rect(LeftHand ? W - 8 - ww2 : 8, y, ww2, 22);
         GUI.Box(wr, "<size=11>" + wtxt + "</size>", sToast);
         if (placing != null)
         {
@@ -723,6 +738,9 @@ public partial class Farm
             else if (k == "storm") bg = C("#d8dde6");
             else if (k == "drought") bg = C("#ffe6c4");
             else if (k == "photo") bg = C("#e8e8ee");
+            else if (k == "paper") bg = C("#f4f1e8");
+            else if (k == "diary") bg = C("#efe0d0");
+            else if (k == "more") bg = C("#ffffff");
             c = Color.Lerp(bg, Color.white, Mathf.Clamp01(-y / 60f));
             if (d > 27f) c = rim;
             if (d > 30.5f) c = Color.Lerp(rim, Color.black, 0.25f);
@@ -831,6 +849,24 @@ public partial class Farm
                 if (x > 6 && x < 20 && Mathf.Abs(y - (2 - (x - 6) * 0.7f)) < 2.2f) f = C("#3a8ac4");
                 float hd = Mathf.Sqrt((x + 3) * (x + 3) + (y + 8) * (y + 8)); if (hd < 9 && hd > 6 && y < -6) f = C("#3a8ac4");
                 float dr = Mathf.Sqrt((x - 21) * (x - 21) + (y - 2) * (y - 2) * 1.6f); if (dr < 3.2f) f = C("#7fc8f0");
+            }
+            else if (k == "paper")
+            {   // Zeitung mit Überschrift und Spalten
+                if (Mathf.Abs(x) < 17 && y > -15 && y < 15) f = Color.white;
+                if (Mathf.Abs(x) < 17 && y > -15 && y < 15 && (Mathf.Abs(x) > 15.8f || Mathf.Abs(y) > 13.8f)) f = C("#9a9a9a");
+                if (Mathf.Abs(x) < 13 && y > -12 && y < -7) f = C("#2a2a30");
+                for (int ln = 0; ln < 5; ln++) { float ly = -3 + ln * 3.6f; if (Mathf.Abs(y - ly) < 0.8f && ((x > -13 && x < -1) || (x > 2 && x < 13))) f = C("#8a8a90"); }
+            }
+            else if (k == "diary")
+            {   // Tagebuch mit Herz
+                if (x > -14 && x < 14 && y > -17 && y < 17) f = C("#8a5a30");
+                if (x > -14 && x < -10 && y > -17 && y < 17) f = C("#6b4424");
+                float hx = (x - 2) / 7f, hy = -(y + 1) / 7f; float q = hx * hx + hy * hy - 1f;
+                if (q * q * q - hx * hx * hy * hy * hy < 0f) f = C("#e5413a");
+            }
+            else if (k == "more")
+            {   // drei Punkte
+                for (int dd = -1; dd <= 1; dd++) if (Mathf.Sqrt((x - dd * 9) * (x - dd * 9) + y * y) < 4f) f = C("#5a4a30");
             }
             else if (k == "photo")
             {   // Kamera

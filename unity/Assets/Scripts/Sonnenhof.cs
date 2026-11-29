@@ -62,6 +62,13 @@ public class SaveData
     public string wishK = ""; public int wishN = 3;
     public int contestClaim;
     public long shelter, water;
+    // Komfort und Erlebnis (FarmComfort)
+    public int tut;
+    public List<string> diary = new List<string>();
+    public List<string> miles = new List<string>();
+    public int paperDay, paperBase; public bool paperDone;
+    public string farmName = "";
+    public int night0, night1;
 }
 
 public class Recipe { public string o; public int q, t, lv; public string[] ink; public int[] inn; }
@@ -878,7 +885,7 @@ public partial class Farm : MonoBehaviour
     {
         if (Used() + n > S.cap) { Toast("Scheune voll! Verkaufe Waren oder baue aus."); return false; }
         var i = S.inv.Find(x => x.k == k); if (i == null) { i = new Item { k = k }; S.inv.Add(i); }
-        i.n += n; Track("got:" + k, n); return true;
+        i.n += n; Track("got:" + k, n); OnGained(k, n); return true;
     }
     void Take(string k, int n) { var i = S.inv.Find(x => x.k == k); if (i == null) return; i.n -= n; if (i.n <= 0) S.inv.Remove(i); }
     int Need(int l) { return Mathf.RoundToInt(12 * Mathf.Pow(l, 1.5f)) + 8; }
@@ -1005,7 +1012,7 @@ public partial class Farm : MonoBehaviour
         FillOrders();
     }
     void Save() { PlayerPrefs.SetString("sonnenhof", JsonUtility.ToJson(S)); PlayerPrefs.Save(); }
-    void OnApplicationPause(bool p) { if (p) Save(); }
+    void OnApplicationPause(bool p) { if (p) Save(); NotifyPause(p); }
 
     // ---------- Kamera, Touch und Animation ----------
     Vector2 downPos; bool moved;
@@ -1037,7 +1044,8 @@ public partial class Farm : MonoBehaviour
         {
             // Ein Finger: Karte verschieben (vor, zurück, links, rechts) – der Boden klebt am Finger, beim Loslassen gleitet sie aus
             var tc = Input.GetTouch(0);
-            if (tc.phase == TouchPhase.Began) { downPos = tc.position; moved = false; glide = Vector3.zero; }
+            if (tc.phase == TouchPhase.Began) { downPos = tc.position; moved = false; glide = Vector3.zero; SwipeBegin(tc.position); }
+            else if (tc.phase == TouchPhase.Moved && !multi && SwipeMove(tc.position)) { }
             else if (tc.phase == TouchPhase.Moved && !multi)
             {
                 if ((tc.position - downPos).magnitude > 12f) moved = true;
@@ -1048,7 +1056,8 @@ public partial class Farm : MonoBehaviour
                     glide = Vector3.Lerp(glide, step / Mathf.Max(0.001f, Time.unscaledDeltaTime), 0.5f);
                 }
             }
-            else if (tc.phase == TouchPhase.Stationary) glide = Vector3.Lerp(glide, Vector3.zero, 0.5f);
+            else if (tc.phase == TouchPhase.Stationary) { SwipeMove(tc.position); glide = Vector3.Lerp(glide, Vector3.zero, 0.5f); }
+            else if ((tc.phase == TouchPhase.Ended || tc.phase == TouchPhase.Canceled) && SwipeEnd()) { }
             else if (tc.phase == TouchPhase.Ended && !moved && !multi && !OverGui(tc.position)) Tap(tc.position);
             if (multi) glide = Vector3.zero;
         }
@@ -1106,6 +1115,7 @@ public partial class Farm : MonoBehaviour
     }
     void Tap(Vector2 sp)
     {
+        TapFx(sp);
         if (TapPlace(sp)) return;
         RaycastHit hit;
         if (Physics.Raycast(cam.ScreenPointToRay(sp), out hit, 300f))
@@ -1118,7 +1128,7 @@ public partial class Farm : MonoBehaviour
     // ---------- Oberfläche ----------
     GUIStyle sBox, sBtn, sBtnSec, sLbl, sBig, sToast, sPill, sNum, sSmall, sBarBtn, sRound;
     Texture2D tCard, tGold, tDark, tGreen, tSec, tPill, tTrack, tFillG, tFillO, tCoin, tStar, tBarn, tBarBtn, tBarBtnOn;
-    float Ui() { return Mathf.Max(1f, Mathf.Min(Screen.width / 420f, Screen.height / 860f)); }
+    float Ui() { return Mathf.Max(0.8f, Mathf.Min(Screen.width / 420f, Screen.height / 860f) * UiScale); }
     Texture2D Tex(Color c) { var t = new Texture2D(1, 1); t.SetPixel(0, 0, c); t.Apply(); return t; }
 
     /// Abgerundete Fläche (wird per 9-Slice skaliert), optional mit feinem Rand
@@ -1214,6 +1224,8 @@ public partial class Farm : MonoBehaviour
         bool modal = panel != "";
         GUI.enabled = !modal;
         AreaPriceTags();
+        ComfortUnder(W, H, top0, bot0, modal);
+        GUI.color = new Color(1f, 1f, 1f, BarAlpha);
 
         // Obere Leiste: drei schmale Kapseln (Münzen, Level, Scheune) und rundes Menü-Symbol
         float mb = 40f, gap = 6f, pw = (W - 16 - mb - gap * 3) / 3f, y = top0;
@@ -1222,6 +1234,7 @@ public partial class Farm : MonoBehaviour
         Pill(new Rect(8 + (pw + gap), y, pw, 40), tStar, "Lv " + S.lv, S.xp + "/" + (int)need, S.xp / need, false);
         float fillB = Used() / (float)Mathf.Max(1, S.cap);
         Pill(new Rect(8 + (pw + gap) * 2, y, pw, 40), tBarn, Used() + "/" + S.cap, "Scheune", fillB, fillB > 0.9f);
+        pillCoinR = new Rect(8, y, pw, 40); pillXpR = new Rect(8 + (pw + gap), y, pw, 40); pillBarnR = new Rect(8 + (pw + gap) * 2, y, pw, 40); bottomBarY = H - bot0 - 44f - 8f;
         var mr = new Rect(W - 8 - mb, y, mb, 40); guiRects.Add(mr);
         if (GUI.Button(mr, GUIContent.none, panel == "menu" ? sBtn : sRound)) { panel = panel == "menu" ? "" : "menu"; menuTab = 0; scroll = Vector2.zero; }
         for (int i = 0; i < 3; i++) GUI.DrawTexture(new Rect(mr.x + 11, mr.y + 12 + i * 7, mb - 22, 3), tDarkLine);
@@ -1246,6 +1259,7 @@ public partial class Farm : MonoBehaviour
             }
         }
         SideButtons(W, top0 + 48);
+        GUI.color = Color.white;
         GUI.enabled = true;
         if (panel != "") DrawPanel(W, H);
         if (panel == "wheel") DrawWheelAbs();
@@ -1253,7 +1267,9 @@ public partial class Farm : MonoBehaviour
         // Nach dem Schließen eines Fensters den gleichen Fingertipp nicht an Spielfeld/Knöpfe weitergeben
         if (lastPanel != "" && panel == "") guiBlockUntil = Time.time + 0.35f;
         lastPanel = panel;
+        ComfortOver(W, H);
     }
+    Rect pillCoinR, pillXpR, pillBarnR; float bottomBarY;
     string lastPanel = ""; float guiBlockUntil;
     int menuTab; bool confirmReset; Rect panelRect;
     Texture2D tDimT; Texture2D tDim { get { if (tDimT == null) tDimT = Tex(new Color(0.05f, 0.04f, 0.02f, 0.45f)); return tDimT; } }
@@ -1480,7 +1496,7 @@ public partial class Farm : MonoBehaviour
         {
             GUILayout.Label("Menü", sBig);
             GUILayout.BeginHorizontal();
-            string[] tabs = { "Spiel", "Album", "Erfolge", "Grafik", "Codes", "Hilfe" };
+            string[] tabs = { "Spiel", "Album", "Erfolge", "Grafik", "Codes", "Hilfe", "Optionen" };
             for (int i = 0; i < tabs.Length; i++)
             {
                 if (i == 3) { GUILayout.EndHorizontal(); GUILayout.BeginHorizontal(); }
@@ -1516,6 +1532,7 @@ public partial class Farm : MonoBehaviour
                 GUILayout.Label("<size=13>Auflösung " + Screen.width + " × " + Screen.height + " · " + SystemInfo.systemMemorySize + " MB Arbeitsspeicher</size>", sLbl);
             }
             else if (menuTab == 4) CodesTab();
+            else if (menuTab == 6) OptionsTab();
             else
             {
                 GUILayout.Label("<b>Steuerung</b>\n• Ein Finger ziehen: Hof verschieben\n• Zwei Finger auseinander/zusammen: zoomen\n• Zwei Finger im Kreis: Ansicht drehen\n• Antippen: Feld, Tier, Gebäude oder Bewohner", sLbl);
