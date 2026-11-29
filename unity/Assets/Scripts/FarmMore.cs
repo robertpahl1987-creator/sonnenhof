@@ -129,7 +129,7 @@ public partial class Farm
             petLegs[i] = j;
         }
         petTail = new GameObject("Schwanz").transform; petTail.SetParent(petT, false); petTail.localPosition = new Vector3(-0.2f * s, 0.32f * s, 0);
-        Cyl(petTail, 0, 0, 0, (dog ? 0.16f : 0.26f) * s, 0.02f * s, fur).transform;
+        Cyl(petTail, 0, 0, 0, (dog ? 0.16f : 0.26f) * s, 0.02f * s, fur);
         petTail.localRotation = Quaternion.Euler(0, 0, dog ? 40f : 20f);
         var mk = Sph(petT, 0, 0.75f, 0, 0.06f, 0.06f, 0.06f, "#ffc42e", 0.6f); mk.name = "Marke";
         petGoal = petT.localPosition; petWait = Time.time + 1f;
@@ -656,7 +656,8 @@ public partial class Farm
         photoBusy = true;
         yield return null;
         yield return new WaitForEndOfFrame();
-        var tex = ScreenCapture.CaptureScreenshotAsTexture();
+        var tex = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
+        tex.ReadPixels(new Rect(0, 0, Screen.width, Screen.height), 0, 0); tex.Apply();
         byte[] png = tex.EncodeToPNG(); Destroy(tex);
         photoBusy = false;
         string name = "Sonnenhof_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".png";
