@@ -988,6 +988,7 @@ public partial class Farm : MonoBehaviour
     }
     bool OverGui(Vector2 screenPos)
     {
+        if (Time.time < guiBlockUntil) return true;
         float u = Ui(); var p = new Vector2(screenPos.x / u, (Screen.height - screenPos.y) / u);
         foreach (var r in guiRects) if (r.Contains(p)) return true; return false;
     }
@@ -1176,6 +1177,9 @@ public partial class Farm : MonoBehaviour
         float top0 = (Screen.height - Screen.safeArea.yMax) / u + 8;
         float bot0 = Screen.safeArea.yMin / u;
         guiRects.Clear();
+        // Solange ein Fenster offen ist, reagieren die Knöpfe darunter nicht (kein Durchdrücken)
+        bool modal = panel != "";
+        GUI.enabled = !modal;
 
         // Obere Leiste: drei schmale Kapseln (Münzen, Level, Scheune) und rundes Menü-Symbol
         float mb = 40f, gap = 6f, pw = (W - 16 - mb - gap * 3) / 3f, y = top0;
@@ -1208,10 +1212,15 @@ public partial class Farm : MonoBehaviour
             }
         }
         SideButtons(W, top0 + 48);
+        GUI.enabled = true;
         if (panel != "") DrawPanel(W, H);
         if (panel == "wheel") DrawWheelAbs();
         if (Time.time < toastT) GUI.Box(new Rect(W / 2 - 150, top0 + 50, 300, 38), toast, sToast);
+        // Nach dem Schließen eines Fensters den gleichen Fingertipp nicht an Spielfeld/Knöpfe weitergeben
+        if (lastPanel != "" && panel == "") guiBlockUntil = Time.time + 0.35f;
+        lastPanel = panel;
     }
+    string lastPanel = ""; float guiBlockUntil;
     int menuTab; bool confirmReset; Rect panelRect;
     Texture2D tDimT; Texture2D tDim { get { if (tDimT == null) tDimT = Tex(new Color(0.05f, 0.04f, 0.02f, 0.45f)); return tDimT; } }
     Texture2D tDarkLineT; Texture2D tDarkLine { get { if (tDarkLineT == null) tDarkLineT = Round(C("#4a3a1c"), 1); return tDarkLineT; } }

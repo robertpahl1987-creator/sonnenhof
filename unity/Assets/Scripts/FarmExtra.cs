@@ -462,12 +462,23 @@ public partial class Farm
         items.Add(new KeyValuePair<string, string>("Woche", "week"));
         if (e != null) items.Add(new KeyValuePair<string, string>("Event", "event"));
         if (TraderHere()) items.Add(new KeyValuePair<string, string>("Händler", "trader"));
-        float bw = 62f, bh = 32f;
+        // Runde Bild-Knöpfe mit kleiner Beschriftung darunter
+        float bw = 50f, step = 68f;
         for (int i = 0; i < items.Count; i++)
         {
-            var r = new Rect(W - 8 - bw, y + i * (bh + 5), bw, bh); guiRects.Add(r);
+            string k = items[i].Value; if (k == "event" && e != null) k = "event_" + e.id;
+            var r = new Rect(W - 8 - bw, y + i * step, bw, bw);
+            var hit = new Rect(r.x - 4, r.y, bw + 8, step - 4); guiRects.Add(hit);
             bool hot = items[i].Value == "daily" || (items[i].Value == "wheel" && S.wheelDay != Today());
-            if (GUI.Button(r, "<size=12>" + items[i].Key + "</size>", hot ? sBtn : sBarBtn)) { panel = items[i].Value; scroll = Vector2.zero; wheelResult = -1; if (panel == "online") { SyncNow(); LoadTab(); } }
+            float pulse = hot ? 1f + Mathf.Sin(Time.time * 5f) * 0.05f : 1f;
+            var ir = new Rect(r.center.x - bw * pulse / 2f, r.center.y - bw * pulse / 2f, bw * pulse, bw * pulse);
+            GUI.DrawTexture(ir, SideIcon(k));
+            if (hot) GUI.DrawTexture(new Rect(r.xMax - 13, r.y - 1, 14, 14), SideIcon("dot"));
+            string cap = items[i].Key.Replace("!", "");
+            var cr = new Rect(r.x - 10, r.yMax + 1, bw + 20, 14);
+            GUI.Label(new Rect(cr.x + 1, cr.y + 1, cr.width, cr.height), "<color=#00000099>" + cap + "</color>", sCap);
+            GUI.Label(cr, cap, sCap);
+            if (GUI.Button(hit, GUIContent.none, GUIStyle.none)) { panel = items[i].Value; scroll = Vector2.zero; wheelResult = -1; if (panel == "online") { SyncNow(); LoadTab(); } }
         }
         // Wetter und Uhrzeit links
         var n = DateTime.Now;
@@ -648,6 +659,127 @@ public partial class Farm
         }
         GUI.matrix = baseM;
         GUI.DrawTexture(new Rect(c.x - 12, c.y - r - 14, 24, 26), tPointer);
+    }
+
+    GUIStyle sCapS;
+    GUIStyle sCap { get { if (sCapS == null) { sCapS = new GUIStyle(GUI.skin.label) { fontSize = 11, fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperCenter, richText = true, clipping = TextClipping.Overflow }; sCapS.normal.textColor = Color.white; } return sCapS; } }
+
+    // Gezeichnete Symbole für die Knöpfe am rechten Rand (64 px, weich geglättet)
+    readonly Dictionary<string, Texture2D> sideIcons = new Dictionary<string, Texture2D>();
+    Texture2D SideIcon(string k)
+    {
+        Texture2D t;
+        if (sideIcons.TryGetValue(k, out t) && t != null) return t;
+        const int n = 64; t = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+        for (int yy = 0; yy < n; yy++) for (int xx = 0; xx < n; xx++)
+        {
+            float x = xx + 0.5f - 32f, y = (n - yy - 0.5f) - 32f;   // Mitte = 0, y nach unten
+            float d = Mathf.Sqrt(x * x + y * y);
+            Color c = Color.clear;
+            if (k == "dot") { c = C("#e53a2a"); if (d > 26f) c = Color.white; c.a = Mathf.Clamp01(31.5f - d); t.SetPixel(xx, yy, c); continue; }
+            // Grundscheibe: heller Knopf mit Rand und leichtem Glanz oben
+            Color bg = C("#fff7e6"), rim = C("#b08a4a");
+            if (k == "online") bg = C("#ffe3e3");
+            else if (k == "daily") bg = C("#fff0c8");
+            else if (k == "wheel") bg = C("#fff4dc");
+            else if (k == "week") bg = C("#e4f1ff");
+            else if (k == "trader") bg = C("#efe4d0");
+            else if (k.StartsWith("event")) bg = C("#e6f6dc");
+            c = Color.Lerp(bg, Color.white, Mathf.Clamp01(-y / 60f));
+            if (d > 27f) c = rim;
+            if (d > 30.5f) c = Color.Lerp(rim, Color.black, 0.25f);
+            float alpha = Mathf.Clamp01(31.8f - d);
+            Color f = Color.clear;   // Vordergrund
+            if (k == "online")
+            {   // Herz
+                float hx = x / 15f, hy = -(y - 2f) / 15f;
+                float q = hx * hx + hy * hy - 1f;
+                if (q * q * q - hx * hx * hy * hy * hy < 0f) { f = C("#e5413a"); if (hx < -0.3f && hy > 0.3f) f = C("#ff8a80"); }
+            }
+            else if (k == "daily")
+            {   // Geschenk: rote Schachtel, goldene Schleife
+                if (Mathf.Abs(x) < 16 && y > -6 && y < 17) f = C("#d8382c");
+                if (Mathf.Abs(x) < 18 && y > -12 && y <= -6) f = C("#b52a20");
+                if (Mathf.Abs(x) < 3.5f && y > -12 && y < 17) f = C("#ffc93a");
+                if (y > -12 && y <= -8 && Mathf.Abs(x) < 18) f = Mathf.Abs(x) < 3.5f ? C("#ffc93a") : f;
+                float l1 = Mathf.Sqrt((x + 7) * (x + 7) + (y + 16) * (y + 16)), l2 = Mathf.Sqrt((x - 7) * (x - 7) + (y + 16) * (y + 16));
+                if ((l1 < 6.5f && l1 > 2.5f) || (l2 < 6.5f && l2 > 2.5f)) f = C("#ffc93a");
+            }
+            else if (k == "wheel")
+            {   // Glücksrad
+                if (d < 21f)
+                {
+                    float ang = (Mathf.Atan2(x, -y) * Mathf.Rad2Deg + 360f + 22.5f) % 360f;
+                    int sgm = (int)(ang / 45f);
+                    Color[] col = { C("#e5413a"), C("#ffc93a"), C("#4aa02c"), C("#3a8fe0") };
+                    f = col[sgm % 4];
+                    if (d > 18.5f) f = C("#8a5a30");
+                    if (d < 4.5f) f = C("#fff4dc");
+                }
+                if (y < -18 && y > -26 && Mathf.Abs(x) < (y + 26) * 0.6f) f = C("#2e2410");   // Zeiger
+            }
+            else if (k == "week")
+            {   // Kalenderblatt
+                if (Mathf.Abs(x) < 17 && y > -14 && y < 17) f = Color.white;
+                if (Mathf.Abs(x) < 17 && y > -14 && y < -5) f = C("#3a8fe0");
+                if (Mathf.Abs(x) < 17 && y > -14 && y < 17 && (Mathf.Abs(x) > 15.5f || y > 15.5f)) f = C("#9bb3cc");
+                for (int gx = 0; gx < 4; gx++) for (int gy = 0; gy < 3; gy++)
+                {
+                    float cx = -11 + gx * 7.3f, cy = 0 + gy * 6f;
+                    if (Mathf.Abs(x - cx) < 2.3f && Mathf.Abs(y - cy) < 1.9f) f = (gx == 2 && gy == 1) ? C("#e5413a") : C("#9bb3cc");
+                }
+                if ((Mathf.Abs(x + 9) < 2f || Mathf.Abs(x - 9) < 2f) && y > -18 && y < -10) f = C("#4a5a6e");
+            }
+            else if (k == "trader")
+            {   // Marktstand: gestreiftes Dach über Holztheke
+                if (y > -16 && y < -4 && Mathf.Abs(x) < 20 - (y + 16) * 0.05f) f = ((int)((x + 40) / 6f) % 2 == 0) ? C("#e5413a") : Color.white;
+                if (y >= -4 && y < -1 && Mathf.Abs(x) < 20) { float w = (x + 40) % 6f; if (Mathf.Abs(w - 3f) < 3f - (y + 4)) f = ((int)((x + 40) / 6f) % 2 == 0) ? C("#e5413a") : Color.white; }
+                if ((Mathf.Abs(x + 16) < 1.6f || Mathf.Abs(x - 16) < 1.6f) && y > -4 && y < 17) f = C("#7a4e2a");
+                if (Mathf.Abs(x) < 19 && y > 8 && y < 17) f = C("#9a6a3a");
+                if (Mathf.Abs(x) < 19 && y > 8 && y < 10) f = C("#c08a52");
+                float a1 = Mathf.Sqrt((x + 6) * (x + 6) + (y - 4.5f) * (y - 4.5f)), a2 = Mathf.Sqrt((x - 2) * (x - 2) + (y - 4.5f) * (y - 4.5f)), a3 = Mathf.Sqrt((x - 9) * (x - 9) + (y - 5) * (y - 5));
+                if (a1 < 4f) f = C("#e5413a"); if (a2 < 4f) f = C("#ffc93a"); if (a3 < 3.5f) f = C("#4aa02c");
+            }
+            else if (k == "event_xmas")
+            {   // Tannenbaum mit Stern und Kugeln
+                for (int tier = 0; tier < 3; tier++)
+                {
+                    float top = -16 + tier * 9f, h = 13f, wmax = 9f + tier * 4.5f;
+                    if (y > top && y < top + h && Mathf.Abs(x) < (y - top) / h * wmax) f = C("#2f8a3a");
+                }
+                if (Mathf.Abs(x) < 3 && y >= 15 && y < 21) f = C("#7a4e2a");
+                float st = Mathf.Abs(x) + Mathf.Abs(y + 18);
+                if (st < 5f) f = C("#ffc93a");
+                if (Mathf.Sqrt((x + 5) * (x + 5) + (y - 2) * (y - 2)) < 2.2f) f = C("#e5413a");
+                if (Mathf.Sqrt((x - 6) * (x - 6) + (y - 9) * (y - 9)) < 2.2f) f = C("#3a8fe0");
+                if (Mathf.Sqrt((x + 1) * (x + 1) + (y - 12) * (y - 12)) < 2.2f) f = C("#ffc93a");
+            }
+            else if (k == "event_easter")
+            {   // buntes Osterei
+                float ex = x / 13f, ey = (y - 2) / (y < 2 ? 19f : 15f);
+                if (ex * ex + ey * ey < 1f) { f = C("#7fc8f0"); if (Mathf.Abs(y + 2) < 2.5f) f = C("#ffc93a"); if (Mathf.Abs(y - 7) < 2.5f) f = C("#e5413a"); }
+            }
+            else if (k == "event_summer")
+            {   // Sonne
+                float ang = Mathf.Atan2(y, x);
+                if (d < 11f) f = C("#ffc93a");
+                else if (d < 22f && Mathf.Cos(ang * 8f) > 0.55f && d > 13f) f = C("#ff9f1a");
+            }
+            else if (k.StartsWith("event"))
+            {   // Ähre / Erntefest
+                if (Mathf.Abs(x - y * 0.15f) < 1.4f && y > -4 && y < 20) f = C("#a8812f");
+                for (int g = 0; g < 5; g++) for (int sd = -1; sd <= 1; sd += 2)
+                {
+                    float cx = sd * 4.5f + (-12 + g * 4.5f) * 0.15f, cy = -14 + g * 4.5f;
+                    float ex = (x - cx) / 3.2f, ey = (y - cy) / 4.6f;
+                    if (ex * ex + ey * ey < 1f) f = C("#e0b23e");
+                }
+            }
+            if (f.a > 0f && d < 27f) c = f;
+            c.a = alpha;
+            t.SetPixel(xx, yy, c);
+        }
+        t.Apply(); sideIcons[k] = t; return t;
     }
 
     GUIStyle sNumCenterS;
