@@ -456,6 +456,7 @@ public partial class Farm
     {
         var e = CurrentEvent();
         var items = new List<KeyValuePair<string, string>>();
+        items.Add(new KeyValuePair<string, string>("Freunde", "online"));
         if (S.lastDay != Today()) items.Add(new KeyValuePair<string, string>("Bonus", "daily"));
         items.Add(new KeyValuePair<string, string>(S.wheelDay != Today() ? "Rad!" : "Rad", "wheel"));
         items.Add(new KeyValuePair<string, string>("Woche", "week"));
@@ -466,7 +467,7 @@ public partial class Farm
         {
             var r = new Rect(W - 8 - bw, y + i * (bh + 5), bw, bh); guiRects.Add(r);
             bool hot = items[i].Value == "daily" || (items[i].Value == "wheel" && S.wheelDay != Today());
-            if (GUI.Button(r, "<size=12>" + items[i].Key + "</size>", hot ? sBtn : sBarBtn)) { panel = items[i].Value; scroll = Vector2.zero; wheelResult = -1; }
+            if (GUI.Button(r, "<size=12>" + items[i].Key + "</size>", hot ? sBtn : sBarBtn)) { panel = items[i].Value; scroll = Vector2.zero; wheelResult = -1; if (panel == "online") { SyncNow(); LoadTab(); } }
         }
         // Wetter und Uhrzeit links
         var n = DateTime.Now;
@@ -487,6 +488,7 @@ public partial class Farm
     // ---------- Panels ----------
     bool PanelExtra(long t)
     {
+        if (OnlinePanel()) return true;
         if (panel == "prod")
         {
             if (panelIdx < 0 || panelIdx >= S.prods.Count) { panel = ""; return true; }
@@ -642,6 +644,7 @@ public partial class Farm
         raining = IsRainHour();
         UpdateSky();
         if (S.lastDay != Today()) panel = "daily";
+        if (Online) SyncNow();
     }
 
     float skyT;
@@ -658,6 +661,7 @@ public partial class Farm
     void UpdateExtra()
     {
         UpdateRain();
+        UpdateOnline();
         if (wheelSpeed > 0f)
         {
             wheelAngle = (wheelAngle + wheelSpeed * Time.deltaTime) % 360f;
