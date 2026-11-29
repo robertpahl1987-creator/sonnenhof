@@ -18,7 +18,11 @@ jobs:
           A=$(printf '%s' "$AUTH" | tr -d '\r\n' | sed -E 's/^[[:space:]]*[Aa]uthorization:[[:space:]]*//')
           case "$A" in Basic\ *) H="$A" ;; *) H="Basic $A" ;; esac
           base="$API/orgs/$ORG/projects/$PROJ"
-          target=$(curl -sS -H "Authorization: $H" "$base/buildtargets" | jq -r '.[0].buildtargetid')
+          curl -sS -H "Authorization: $H" "$base/buildtargets" -o t.json
+          target=$(jq -r '.[0].buildtargetid' t.json)
+          echo "=== Ziel-Einstellungen ==="
+          jq '.[0] | {name, platform, enabled, credentials, settings: (.settings | {autoBuild, scm, platform, advanced: (.advanced.unity // {} | {playerExporter})})}' t.json || true
+          curl -sS -H "Authorization: $H" "$API/orgs/$ORG/projects/$PROJ/credentials/signing/android" | jq '[.[] | {label, credentialid, keystore: (.keystore | {alias})}]' || true
           curl -sS -H "Authorization: $H" "$base/buildtargets/$target/builds?per_page=4" -o b.json
           jq -r '.[] | "#\(.build) \(.buildStatus) \(.created // "")"' b.json
           for n in $(jq -r '.[] | select(.buildStatus=="failure") | .build' b.json | head -1); do
