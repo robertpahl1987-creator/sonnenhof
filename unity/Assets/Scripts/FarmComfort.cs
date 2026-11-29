@@ -58,6 +58,7 @@ public partial class Farm
         o = Toggle("Erinnerungen aufs Handy", notifyV); if (o != notifyV) { notifyV = o; SaveSettings(); if (notifyV) AskNotifyPermission(); }
         GUILayout.Space(6);
         if (GUILayout.Button("Einführung mit Oma Hilde neu starten", sBtnSec, GUILayout.Height(40))) { S.tut = 0; Save(); panel = ""; }
+        CloudOptions();
         GUILayout.Label("<size=12>Tipp: Halte den Finger kurz auf einem Feld und wische dann über weitere Felder – so säst oder erntest du viele auf einmal.</size>", sLbl);
     }
 
@@ -86,6 +87,7 @@ public partial class Farm
         }
         NotifyPause(false);
         if (notifyV && PlayerPrefs.GetInt("sh_notify_asked", 0) == 0) { PlayerPrefs.SetInt("sh_notify_asked", 1); AskNotifyPermission(); }
+        StartCloud();
     }
     float comfortTick;
     void TickComfort()
@@ -104,6 +106,7 @@ public partial class Farm
         // Leiste oben beim Verschieben ausblenden
         bool panning = Input.touchCount > 0 && moved && !swActive;
         barAlpha = Mathf.MoveTowards(barAlpha, panning ? 0.3f : 1f, Time.deltaTime * 4f);
+        UpdateCloud();
         UpdateBees(); UpdateNightAnimals(); UpdateAmbient(); UpdateBubbleTalk(); UpdateParticles();
     }
     float barAlpha = 1f;
@@ -1026,6 +1029,6 @@ public partial class Farm
     }
     void ComfortOver(float W, float H) { DrawEffects(W, H); }
 
-    bool ComfortPanel() { return PaperPanel() || DiaryPanel(); }
+    bool ComfortPanel() { return CloudPanel() || PaperPanel() || DiaryPanel(); }
     bool ComfortAct(string kind, int idx) { if (kind == "night") return NightTap(idx); return false; }
 }

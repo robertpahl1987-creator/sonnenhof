@@ -952,7 +952,11 @@ public partial class Farm : MonoBehaviour
             if (got == 0) panel = kind; else Toast("Eingesammelt!");
         }
         else if (kind == "vill") { panel = "vill"; panelIdx = idx; }
-        else if (kind == "area") { panel = "area"; panelIdx = idx; scroll = Vector2.zero; }
+        else if (kind == "area")
+        {   // erstes Antippen zeigt das Preisschild, zweites (oder Tipp aufs Schild) öffnet den Kauf
+            if (tagArea == idx && Time.time < tagUntil) { panel = "area"; panelIdx = idx; scroll = Vector2.zero; }
+            else { tagArea = idx; tagUntil = Time.time + 8f; }
+        }
         else if (ActExtra(kind, idx)) { }
         else if (kind == "board") panel = "orders";
         else if (kind == "barn") panel = "barn";
@@ -991,10 +995,15 @@ public partial class Farm : MonoBehaviour
     void Load()
     {
         string j = PlayerPrefs.GetString("sonnenhof", "");
-        if (j != "") { try { S = JsonUtility.FromJson<SaveData>(j); } catch { S = null; } }
+        if (j != "") { try { S = JsonUtility.FromJson<SaveData>(j); } catch (Exception e) { Debug.LogWarning("Spielstand defekt: " + e.Message); S = null; } }
+        if (S == null || S.fields == null || S.fields.Count == 0)
+        {   // Ersatzkopie versuchen
+            string b = PlayerPrefs.GetString("sonnenhof_bak", "");
+            if (b != "") { try { var sb = JsonUtility.FromJson<SaveData>(b); if (sb != null && sb.fields != null && sb.fields.Count > 0) S = sb; } catch { } }
+        }
         if (S == null || S.fields == null || S.fields.Count == 0)
         {
-            S = new SaveData();
+            S = new SaveData(); freshGame = true;
             S.inv.Add(new Item { k = "wheat", n = 8 }); S.inv.Add(new Item { k = "corn", n = 4 }); S.inv.Add(new Item { k = "cfeed", n = 2 });
             for (int i = 0; i < 6; i++) S.fields.Add(new FieldS { x = FIELD_SLOTS[i].x, y = FIELD_SLOTS[i].y });
             S.animals.Add(new Animal { k = "chicken" }); S.animals.Add(new Animal { k = "chicken" });
@@ -1011,8 +1020,15 @@ public partial class Farm : MonoBehaviour
         LoadMore();
         FillOrders();
     }
-    void Save() { PlayerPrefs.SetString("sonnenhof", JsonUtility.ToJson(S)); PlayerPrefs.Save(); }
-    void OnApplicationPause(bool p) { if (p) Save(); NotifyPause(p); }
+    float lastBak;
+    void Save()
+    {
+        string j = JsonUtility.ToJson(S);
+        PlayerPrefs.SetString("sonnenhof", j);
+        if (Time.time - lastBak > 30f) { lastBak = Time.time; PlayerPrefs.SetString("sonnenhof_bak", j); }
+        PlayerPrefs.Save();
+    }
+    void OnApplicationPause(bool p) { if (p && S != null) { Save(); PlayerPrefs.SetString("sonnenhof_bak", JsonUtility.ToJson(S)); PlayerPrefs.Save(); BackupNow(); } NotifyPause(p); }
 
     // ---------- Kamera, Touch und Animation ----------
     Vector2 downPos; bool moved;
@@ -1476,7 +1492,7 @@ public partial class Farm : MonoBehaviour
         else if (panel == "reset")
         {
             GUILayout.Label("Wirklich neu anfangen? Dein Hof wird gelöscht.", sBig);
-            if (GUILayout.Button("Ja, neues Spiel", sBtn, GUILayout.Height(44))) { PlayerPrefs.DeleteKey("sonnenhof"); S = null; Load(); SpawnVillagers(); RebuildOptional(); Commit(); panel = ""; }
+            if (GUILayout.Button("Ja, neues Spiel", sBtn, GUILayout.Height(44))) { PlayerPrefs.DeleteKey("sonnenhof"); PlayerPrefs.DeleteKey("sonnenhof_bak"); S = null; Load(); SpawnVillagers(); RebuildOptional(); Commit(); panel = ""; }
         }
         else if (panel == "vill")
         {
@@ -1515,7 +1531,7 @@ public partial class Farm : MonoBehaviour
                 {
                     GUILayout.Label("Wirklich neu anfangen? Dein Hof wird gelöscht – das kann man nicht rückgängig machen.", sLbl);
                     GUILayout.BeginHorizontal();
-                    if (GUILayout.Button("Ja, neu anfangen", sBtn, GUILayout.Height(44))) { PlayerPrefs.DeleteKey("sonnenhof"); S = null; Load(); SpawnVillagers(); RebuildOptional(); Commit(); panel = ""; confirmReset = false; }
+                    if (GUILayout.Button("Ja, neu anfangen", sBtn, GUILayout.Height(44))) { PlayerPrefs.DeleteKey("sonnenhof"); PlayerPrefs.DeleteKey("sonnenhof_bak"); S = null; Load(); SpawnVillagers(); RebuildOptional(); Commit(); panel = ""; confirmReset = false; }
                     if (GUILayout.Button("Abbrechen", sBtnSec, GUILayout.Height(44))) confirmReset = false;
                     GUILayout.EndHorizontal();
                 }

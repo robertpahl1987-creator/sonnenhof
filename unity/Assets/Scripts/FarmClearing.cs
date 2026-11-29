@@ -10,6 +10,7 @@ public partial class Farm
     readonly Vector3[] signPos = new Vector3[4];
     readonly Transform[] signObj = new Transform[4];
     int clearingArea = -1;
+    int tagArea = -1; float tagUntil;
 
     // ---------- Preisschilder (über dem 3D-Schild, antippbar) ----------
     GUIStyle sTagS, sTagSmallS;
@@ -26,7 +27,7 @@ public partial class Farm
         float u = Ui();
         for (int i = 0; i < AREAS.Length; i++)
         {
-            if (AreaOwned(i) || signPos[i] == Vector3.zero) continue;
+            if (AreaOwned(i) || signPos[i] == Vector3.zero || i != tagArea || Time.time > tagUntil) continue;
             var wp = forest.TransformPoint(signPos[i]);
             var sp = cam.WorldToScreenPoint(wp);
             if (sp.z <= 0.5f) continue;
