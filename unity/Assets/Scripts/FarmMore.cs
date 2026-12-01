@@ -26,6 +26,7 @@ public partial class Farm
         if (S.passId == null) S.passId = "";
         if (S.wishK == null) S.wishK = "";
         foreach (var a in S.animals) if (a.name == null) a.name = "";
+        LoadPlus();
     }
 
     Transform moreRoot;
@@ -43,6 +44,7 @@ public partial class Farm
         if (S.ship.Count == 0) NewShip();
         RebuildMore();
         ApplySeason();
+        StartPlusWorld();
         StartComfort();
     }
 
@@ -73,7 +75,7 @@ public partial class Farm
     // =====================================================================
     void MaybeChest(Vector3 p)
     {
-        if (UnityEngine.Random.value > 0.22f) return;
+        if (UnityEngine.Random.value > (DogHas(2) ? 0.32f : 0.22f)) return;
         S.chests.Add(new Deco { k = "chest", x = p.x, z = p.z, r = UnityEngine.Random.Range(0f, 360f) });
         Save(); RebuildMore();
     }
@@ -88,6 +90,7 @@ public partial class Farm
         else if (roll < 95) { GainXP(25); msg = "25 EP"; }
         else { if (Add("gem", 1)) msg = "ein Edelstein!"; else { S.coins += 150; msg = "150 Münzen"; } }
         Track("chests", 1);
+        if (UnityEngine.Random.value < 0.25f) GiveCard();
         Toast("Schatzkiste: " + msg);
         RebuildMore(); Commit();
     }
@@ -179,7 +182,7 @@ public partial class Farm
         {
             if (GUILayout.Button(dog ? "Was hat er ausgebuddelt?" : "Was hat sie gefunden?", sBtn, GUILayout.Height(44)))
             {
-                S.petFind = t + 20 * 60000L;
+                S.petFind = t + (DogHas(2) ? 10 : 20) * 60000L;
                 int r = rng.Next(10);
                 if (r < 4) { int c = 20 + rng.Next(60); S.coins += c; Toast("Fundstück: " + c + " Münzen"); }
                 else if (r < 8) { var pool = Unlocked(); string k = pool[rng.Next(pool.Count)]; if (Add(k, 2)) Toast("Fundstück: 2× " + NAME[k]); }
@@ -188,6 +191,7 @@ public partial class Farm
             }
         }
         else GUILayout.Label("Nächstes Fundstück in " + Fmt(S.petFind - t), sLbl);
+        DogTraining();
         if (GUILayout.Button("Speichern", sBtnSec, GUILayout.Height(38))) { Save(); panel = ""; }
         return true;
     }
@@ -475,7 +479,7 @@ public partial class Farm
     {
         if (world == null || S.lv < 2) return;
         if (Time.time < nextCustomer) return;
-        nextCustomer = Time.time + UnityEngine.Random.Range(20f, 45f);
+        nextCustomer = Time.time + UnityEngine.Random.Range(20f, 45f) / (1f + 0.15f * (Stars() - 1));
         if (S.stall.Count == 0 || customers.Count >= 3) return;
         var root = new GameObject("Kunde").transform; root.SetParent(world, false);
         root.localPosition = new Vector3(23.6f, 0, 12.4f);
@@ -517,20 +521,22 @@ public partial class Farm
     // 8) Tiere mit Namen, Streicheln und Nachwuchs
     // =====================================================================
     bool Happy(Animal a) { return Now() - a.pet < HappyMs(a); }
-    int AnimalYield(Animal a) { return Happy(a) ? 2 : 1; }
+    int AnimalYield(Animal a) { return (Happy(a) ? 2 : 1) + (a.k == "chicken" && Happy(a) && DogHas(0) ? 1 : 0); }
     bool AnimalsPanel()
     {
         if (panel != "animals") return false;
         GUILayout.Label("Meine Tiere", sBig);
         GUILayout.Label("<size=13>Gestreichelte Tiere sind zwei Stunden lang glücklich und geben doppelt so viel. Zwei glückliche Tiere einer Art bekommen Nachwuchs.</size>", sLbl);
         long t = Now();
+        VetSection();
+        HerbTea();
         string[] defNames = { "Berta", "Rosi", "Lotte", "Frieda", "Elsa", "Mia", "Hanni", "Paula", "Greta", "Lilo", "Susi", "Bella" };
         for (int i = 0; i < S.animals.Count; i++)
         {
             var a = S.animals[i];
             if (a.name == "") a.name = defNames[i % defNames.Length];
             GUILayout.BeginHorizontal();
-            GUILayout.Label((a.k == "chicken" ? "Huhn" : "Kuh") + (Happy(a) ? " ♥" : ""), sLbl, GUILayout.Width(70));
+            GUILayout.Label((a.k == "chicken" ? "Huhn" : "Kuh") + (Happy(a) ? " ♥" : "") + "<size=10>" + AnimalTag(a) + "</size>", sLbl, GUILayout.Width(110));
             a.name = GUILayout.TextField(a.name, 12, GUILayout.Height(36));
             GUI.enabled = !Happy(a);
             if (GUILayout.Button(Happy(a) ? "glücklich" : "Streicheln", sBtnSec, GUILayout.Height(36), GUILayout.Width(110))) { a.pet = t; GainXP(1); Save(); }
@@ -546,7 +552,7 @@ public partial class Farm
             bool ok = happy >= 2 && Count(k) < MaxAnimals(k) && Has(feed) >= need;
             if (Row("Nachwuchs: " + (k == "chicken" ? "Küken" : "Kälbchen") + " · " + need + "× " + NAME[feed] + " · " + Count(k) + "/" + MaxAnimals(k), "Ja!", ok, 90))
             {
-                Take(feed, need); S.animals.Add(new Animal { k = k, name = k == "chicken" ? "Küken" : "Kälbchen", pet = t }); GainXP(5); Track("babies", 1);
+                Take(feed, need); S.animals.Add(new Animal { k = k, name = k == "chicken" ? "Küken" : "Kälbchen", pet = t, born = t }); GainXP(5); Track("babies", 1);
                 Toast(k == "chicken" ? "Ein Küken ist geschlüpft!" : "Ein Kälbchen ist da!"); Commit();
             }
         }
@@ -607,6 +613,7 @@ public partial class Farm
     bool BuffOn(string b) { return S.buff == b && Now() < S.buffUntil; }
     void ProdMore(Prod p, BDef d)
     {
+        ProdPlus(p, d);
         if (d.id == "pond")
         {
             GUILayout.Space(6);
@@ -786,7 +793,7 @@ public partial class Farm
             foreach (var x in wants) Take(x.k, x.n);
             S.coins += coins; S.tokens += tk; GainXP(g == 2 ? 40 : 15); PassPoints(3); Track("guests", 1);
             if (g == 1) { var pool = Unlocked(); string k = pool[rng.Next(pool.Count)]; Add(k, 3); }
-            S.guestDone = GuestBlock(); SyncGuest(true);
+            S.guestDone = GuestBlock(); SyncGuest(true); if (UnityEngine.Random.value < 0.4f) GiveCard();
             Toast(d.name + " bedankt sich herzlich!"); panel = ""; Commit();
         }
         return true;
@@ -1049,6 +1056,7 @@ public partial class Farm
     // =====================================================================
     void DecoMore(Transform g, string k)
     {
+        if (DecoPlus(g, k)) return;
         switch (k)
         {
             case "swing":
@@ -1088,6 +1096,8 @@ public partial class Farm
     bool ActMore(string kind, int idx)
     {
         if (ComfortAct(kind, idx)) return true;
+        if (kind == "island" || kind == "well" || kind == "wagon" || kind == "kid" || kind == "class" || kind == "home") { panel = kind; scroll = Vector2.zero; return true; }
+        if (kind == "neighbor") { panel = "neighbors"; scroll = Vector2.zero; return true; }
         if (kind == "silo") { panel = "barn"; scroll = Vector2.zero; return true; }
         if (kind == "chest") { OpenChest(idx); return true; }
         if (kind == "pet") { panel = "pet"; scroll = Vector2.zero; return true; }
@@ -1098,18 +1108,19 @@ public partial class Farm
     }
     bool MorePanel(long t)
     {
-        return MyFarmPanel() || ComfortPanel() || PetPanel() || FishingPanel() || ShipPanel() || StallPanel() || AnimalsPanel() || ShowPanel() || GuestPanel() || StoryPanel() || WeatherPanel();
+        return PlusPanel() || MyFarmPanel() || ComfortPanel() || PetPanel() || FishingPanel() || ShipPanel() || StallPanel() || AnimalsPanel() || ShowPanel() || GuestPanel() || StoryPanel() || WeatherPanel();
     }
     void OrderMore(Order o)
     {
         var e = CurrentEvent();
         if (e != null) { int p = 1; foreach (var x in o.it) if (x.k == e.good) p++; PassPoints(p); }
         if (BuffOn("stew")) { int b = Mathf.RoundToInt(o.coins * 0.5f); S.coins += b; }
+        OrderPlus(o);
     }
     float moreTick;
     void TickMore()
     {
-        TickBuff(); TickWeather(); TickHelper(); TickStall(); TickComfort(); TickUpgrades();
+        TickBuff(); TickWeather(); TickHelper(); TickStall(); TickComfort(); TickUpgrades(); TickPlus();
         if (Time.time > moreTick)
         {
             moreTick = Time.time + 10f;
@@ -1122,7 +1133,7 @@ public partial class Farm
     }
     void UpdateMore()
     {
-        UpdatePet(); UpdateHelper(); UpdateCustomers(); UpdateSeasonFx(); UpdateWeatherFx(); UpdateComfort();
+        UpdatePet(); UpdateHelper(); UpdateCustomers(); UpdateSeasonFx(); UpdateWeatherFx(); UpdateComfort(); UpdatePlusWorld();
         if (moreRoot != null)
             foreach (Transform c in moreRoot) { var m = c.Find("Marke"); if (m != null && c != petT) m.localPosition = new Vector3(0, (c.name == "Gast" ? 1.3f : 0.75f) + Mathf.Sin(Time.time * 3f) * 0.06f, 0); }
     }

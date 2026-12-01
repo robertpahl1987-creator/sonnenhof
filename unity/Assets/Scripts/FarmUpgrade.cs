@@ -44,6 +44,7 @@ public partial class Farm
     static void AddUpgradeGoods()
     {
         if (goodsAdded) return; goodsAdded = true;
+        AddPlusGoods();
         foreach (var g in NEW_GOODS) { if (!NAME.ContainsKey(g[0])) NAME[g[0]] = g[1]; if (!VAL.ContainsKey(g[0])) VAL[g[0]] = int.Parse(g[2]); }
     }
 
@@ -79,7 +80,7 @@ public partial class Farm
         var p = PKey(key); var d = p != null ? BDefOf(p.id) : null; return d != null ? d.lot : new Vector2(12, 12);
     }
     int PerkCount(string key, char c) { int n = 0; foreach (var ch in BPerks(key)) if (ch == c) n++; return n; }
-    float BSpeed(string key) { return Mathf.Max(0.35f, 1f - 0.08f * (BLv(key) - 1) - 0.12f * PerkCount(key, 'f')); }
+    float BSpeed(string key) { return Mathf.Max(0.35f, 1f - 0.08f * (BLv(key) - 1) - 0.12f * PerkCount(key, 'f') - (SetDone(2) ? 0.05f : 0f)); }
     int BSlots(string key) { return 2 + BLv(key) + PerkCount(key, 'm'); }
     float BDouble(string key) { return 0.12f * PerkCount(key, 'm') + (BLv(key) >= 5 ? 0.05f : 0f); }
     string KeyOfProd(Prod p) { return "p:" + S.prods.IndexOf(p); }
@@ -308,7 +309,7 @@ public partial class Farm
         }
     }
     int MaxAnimals(string k) { int lv = Mathf.Max(1, k == "chicken" ? S.coopLv : S.pastureLv); return 6 + 3 * (lv - 1); }
-    long HappyMs(Animal a) { int lv = Mathf.Max(1, a.k == "chicken" ? S.coopLv : S.pastureLv); return (2 + (lv - 1)) * 3600000L; }
+    long HappyMs(Animal a) { int lv = Mathf.Max(1, a.k == "chicken" ? S.coopLv : S.pastureLv); return (2 + (lv - 1) + (Trait(a) == 2 ? 1 : 0) + (SetDone(0) ? 1 : 0)) * 3600000L; }
     void StallUI(string k)
     {
         int lv = Mathf.Max(1, k == "chicken" ? S.coopLv : S.pastureLv);

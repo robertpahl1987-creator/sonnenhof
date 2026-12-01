@@ -292,6 +292,7 @@ public partial class Farm
         GUI.enabled = true;
         GUILayout.EndHorizontal();
         GUI.enabled = fr == null || fr.gift; if (GUILayout.Button("Geschenk schicken", sBtnSec, GUILayout.Height(40))) Act2(visitingId, "gift"); GUI.enabled = true;
+        if (GUILayout.Button("Hof in 3D ansehen", sBtn, GUILayout.Height(42)) && onBusy == "") LoadVisit3D();
         VisitWish(f.wish);
         VisitVote();
         GUILayout.Space(6);

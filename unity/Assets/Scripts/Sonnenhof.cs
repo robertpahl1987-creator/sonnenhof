@@ -18,7 +18,7 @@ public class Clickable : MonoBehaviour { public string kind; public int idx; }
 
 [Serializable] public class Item { public string k; public int n; }
 [Serializable] public class FieldS { public int x, y; public string c = ""; public long s, e; }
-[Serializable] public class Animal { public string k; public long s, e; public string name = ""; public long pet; }
+[Serializable] public class Animal { public string k; public long s, e; public string name = ""; public long pet; public bool sick; public long born; }
 [Serializable] public class Job { public string o; public int q; public long s, e; }
 [Serializable] public class Prod { public string id; public int lv = 1; public List<Job> q = new List<Job>(); public string perks = "", last = ""; }
 [Serializable] public class Deco { public string k; public float x, z, r; }
@@ -73,6 +73,25 @@ public class SaveData
     public int millLv = 1, bakeryLv = 1, dairyLv = 1, coopLv = 1, pastureLv = 1, siloLv;
     public string millPk = "", bakeryPk = "", dairyPk = "", millLast = "", bakeryLast = "", dairyLast = "";
     public bool fWater, fFert, fFoil;
+    // Paket 3 (FarmPlus)
+    public int sickDay, dogSkill, dogTrain; public long dogTrainAt;
+    public long rainUntil, sunUntil; public int weatherDay;
+    public List<string> cards = new List<string>();
+    public List<string> furniture = new List<string>();
+    public int calMonth; public long calOpened;
+    public int marketDay; public List<Item> marketSold = new List<Item>();
+    public List<Trip> trips = new List<Trip>();
+    public List<Item> vfriend = new List<Item>();
+    public int swapDay; public List<int> swapDone = new List<int>();
+    public int wagonMonth, wagonValue, wagonClaim;
+    public int yearId; public List<Item> yearBase = new List<Item>();
+    public int raceBest;
+    public long workMilker, workBaker, workGardener; public int skillMilker, skillBaker, skillGardener;
+    public int nbStart; public List<int> nbDone = new List<int>();
+    public int islandLv; public long islandBack;
+    public int wellDay, wellStreak;
+    public int kidDay, kidHearts; public long kidFeed;
+    public int classDay;
 }
 
 public class Recipe { public string o; public int q, t, lv; public string[] ink; public int[] inn; }
@@ -92,9 +111,9 @@ public partial class Farm : MonoBehaviour
         {"wheat",2},{"corn",4},{"carrot",7},{"egg",6},{"milk",10},{"cfeed",4},{"kfeed",8},{"bread",14},{"cream",26},{"cheese",40},
         {"honey",12},{"apple",5},{"juice",20},{"wool",15},{"fabric",45},{"cake",70},{"skewer",30},{"fish",10},{"smoked",35},
         {"ore",18},{"coal",14},{"gem",120},{"tool",60},{"strawberry",9},{"tomato",8},{"pumpkin",16},{"soup",45},{"jam",40},{"stew",55} };
-    static readonly Dictionary<string, int> GROW = new Dictionary<string, int> { {"wheat",15},{"corn",40},{"carrot",80} };
-    static readonly Dictionary<string, int> CROPLV = new Dictionary<string, int> { {"wheat",1},{"corn",1},{"carrot",2} };
-    static readonly string[] SEEDS = { "wheat", "corn", "carrot" };
+    static readonly Dictionary<string, int> GROW = new Dictionary<string, int> { {"wheat",15},{"corn",40},{"carrot",80},{"asparagus",120},{"sunflower",100},{"pumpkin",150},{"kale",110} };
+    static readonly Dictionary<string, int> CROPLV = new Dictionary<string, int> { {"wheat",1},{"corn",1},{"carrot",2},{"asparagus",3},{"sunflower",3},{"pumpkin",4},{"kale",3} };
+    static readonly string[] SEEDS = { "wheat", "corn", "carrot", "asparagus", "sunflower", "pumpkin", "kale" };
     static readonly string[] WHO = { "Oma Hilde", "Opa Kurt", "Lena", "Koch Mario", "Marktfrau Ute", "Café Lotte", "Familie Kaya" };
     static readonly Dictionary<string, Recipe[]> REC = new Dictionary<string, Recipe[]> {
         {"mill", new[]{ new Recipe{o="cfeed",q=3,t=20,lv=1,ink=new[]{"wheat","corn"},inn=new[]{2,1}},
@@ -766,7 +785,7 @@ public partial class Farm : MonoBehaviour
             Transform who = null;
             if (a.k == "chicken" && hi < hens.Count) who = hens[hi++].transform;
             else if (a.k == "cow" && ci < cows.Count) who = cows[ci++].transform;
-            if (who != null) { var m = who.Find("Bereit"); if (m != null) m.gameObject.SetActive(ready); }
+            if (who != null) { var m = who.Find("Bereit"); if (m != null) m.gameObject.SetActive(ready); ScaleBaby(who, a); }
         }
     }
 
@@ -787,6 +806,10 @@ public partial class Farm : MonoBehaviour
                 float s = ready ? 1f : 0.65f;
                 if (f.c == "wheat") { Cyl(dyn, x, z, 0.07f, 0.07f + 0.36f * s, 0.014f, "#c9a44a"); if (ready) Sph(dyn, x, 0.47f, z, 0.04f, 0.1f, 0.04f, "#f0c44a", 0.3f); }
                 else if (f.c == "corn") { Cyl(dyn, x, z, 0.07f, 0.07f + 0.5f * s, 0.03f, "#5aa832"); if (ready) Sph(dyn, x + 0.04f, 0.42f, z, 0.045f, 0.1f, 0.045f, "#f6c932", 0.3f); }
+                else if (f.c == "asparagus") { for (int q = 0; q < 3; q++) Cyl(dyn, x - 0.06f + q * 0.06f, z + (q % 2) * 0.04f, 0.07f, 0.07f + 0.28f * s, 0.016f, "#8fbf5a"); }
+                else if (f.c == "sunflower") { Cyl(dyn, x, z, 0.07f, 0.07f + 0.7f * s, 0.02f, "#4f9e35"); if (ready) { Sph(dyn, x, 0.8f, z, 0.13f, 0.13f, 0.04f, "#f6c932", 0.3f); Sph(dyn, x, 0.8f, z + 0.03f, 0.06f, 0.06f, 0.02f, "#6b4424"); } }
+                else if (f.c == "pumpkin") { Sph(dyn, x, 0.1f, z, 0.1f * s, 0.05f, 0.1f * s, "#4f9e35"); if (ready) Sph(dyn, x, 0.11f, z, 0.11f, 0.09f, 0.11f, "#f08a2a", 0.3f); }
+                else if (f.c == "kale") { for (int q = 0; q < 3; q++) Sph(dyn, x + (q - 1) * 0.05f, 0.13f + q * 0.03f, z, 0.08f * s, 0.09f * s, 0.08f * s, q == 1 ? "#2f6a2a" : "#3a7a32"); }
                 else { Sph(dyn, x, 0.16f, z, 0.09f * s, 0.12f * s, 0.09f * s, "#5cb83a"); if (ready) Sph(dyn, x, 0.09f, z, 0.05f, 0.04f, 0.05f, "#f07a24", 0.3f); }
             }
         }
@@ -943,7 +966,7 @@ public partial class Farm : MonoBehaviour
             long dur = kind == "coop" ? 30000 : 60000;
             int got = 0, fed = 0; bool any = false;
             foreach (var a in S.animals) if (a.k == ak) { any = true; if (a.e > 0 && t >= a.e && Add(outk, AnimalYield(a))) { got += AnimalYield(a); a.e = 0; } }
-            foreach (var a in S.animals) if (a.k == ak && a.e == 0 && Has(feed) > 0) { Take(feed, 1); a.s = t; a.e = t + dur; fed++; }
+            foreach (var a in S.animals) if (a.k == ak && a.e == 0 && !a.sick && Has(feed) > 0) { Take(feed, 1); a.s = t; a.e = t + (long)(dur * TraitSpeed(a)); fed++; }
             if (!any) { Toast("Kaufe Tiere im Bau-Menü."); panel = "shop"; }
             else if (got > 0) { GainXP((kind == "coop" ? 2 : 3) * got); Toast("+" + got + " " + NAME[outk]); }
             else if (fed > 0) Toast(fed + "× gefüttert");
@@ -1042,7 +1065,7 @@ public partial class Farm : MonoBehaviour
     {
         dist = Mathf.Clamp(dist, 6f, 40f);
         pitch = Mathf.Lerp(40f, 56f, (dist - 6f) / 34f);
-        target.x = Mathf.Clamp(target.x, 2f, 29f); target.z = Mathf.Clamp(target.z, 2f, 24f);
+        if (!visit3D) { target.x = Mathf.Clamp(target.x, -6f, 34f); target.z = Mathf.Clamp(target.z, 0f, 24f); }
         var rot = Quaternion.Euler(pitch, yaw, 0f);
         cam.transform.position = target + rot * new Vector3(0, 0, -dist);
         cam.transform.LookAt(target);
@@ -1275,8 +1298,8 @@ public partial class Farm : MonoBehaviour
                 else
                 {
                     int k = Array.IndexOf(SEEDS, seed);
-                    do { k = (k + 1) % SEEDS.Length; } while (CROPLV[SEEDS[k]] > S.lv);
-                    seed = SEEDS[k]; Toast("Saatgut: " + NAME[seed]);
+                    do { k = (k + 1) % SEEDS.Length; } while (CROPLV[SEEDS[k]] > S.lv || !InSeason(SEEDS[k]));
+                    seed = SEEDS[k]; Toast("Saatgut: " + NAME[seed] + (SEEDS[k] == "asparagus" || SEEDS[k] == "sunflower" || SEEDS[k] == "pumpkin" || SEEDS[k] == "kale" ? " (nur diese Jahreszeit!)" : ""));
                 }
             }
         }

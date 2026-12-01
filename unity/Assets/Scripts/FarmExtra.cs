@@ -41,6 +41,11 @@ public partial class Farm
             rec=new[]{ new Recipe{o="tool",q=1,t=120,lv=10,ink=new[]{"ore","coal"},inn=new[]{2,1}}, new Recipe{o="nail",q=4,t=60,lv=10,ink=new[]{"ore"},inn=new[]{1}} } },
         new BDef{ id="saw", name="Sägewerk", desc="Holz für den Ausbau deiner Gebäude", lv=3, cost=400, lot=new Vector2(0.4f,16.6f), wall="#c8925a", roof="#6e4a2a",
             rec=new[]{ new Recipe{o="wood",q=2,t=90,lv=3,ink=new string[0],inn=new int[0]}, new Recipe{o="nail",q=2,t=120,lv=6,ink=new[]{"wood"},inn=new[]{1}} } },
+        new BDef{ id="herbs", name="Kräutergarten", desc="Minze, Lavendel, Kamille – Tee, Duftsäckchen und Heilsalbe", lv=5, cost=600, lot=new Vector2(-2.6f,9.8f), wall="#b8885a", roof="#6e4a2a",
+            rec=new[]{ new Recipe{o="mint",q=2,t=70,lv=5,ink=new string[0],inn=new int[0]}, new Recipe{o="lavender",q=2,t=90,lv=5,ink=new string[0],inn=new int[0]}, new Recipe{o="chamomile",q=2,t=80,lv=5,ink=new string[0],inn=new int[0]},
+                       new Recipe{o="tea",q=1,t=60,lv=5,ink=new[]{"mint","chamomile"},inn=new[]{2,1}}, new Recipe{o="sachet",q=1,t=80,lv=5,ink=new[]{"lavender"},inn=new[]{2}}, new Recipe{o="salve",q=1,t=100,lv=5,ink=new[]{"chamomile","lavender"},inn=new[]{2,1}} } },
+        new BDef{ id="weather", name="Wetterstation", desc="Einmal am Tag Regen oder Sonne bestellen", lv=8, cost=1500, lot=new Vector2(-2.6f,14.4f), wall="#e8e8ee", roof="#3a6ea8",
+            rec=new Recipe[0] },
         new BDef{ id="quarry", name="Steinbruch", desc="Steine für stabile Ausbauten", lv=4, cost=500, lot=new Vector2(0.4f,7.6f), wall="#b0aba2", roof="#7d776e",
             rec=new[]{ new Recipe{o="stone",q=2,t=100,lv=4,ink=new string[0],inn=new int[0]} } },
     };
@@ -138,6 +143,8 @@ public partial class Farm
                     BuildMore(g, d, x, z); break;
                 case "saw": case "quarry":
                     BuildUpgradeModels(g, d, x, z); break;
+                case "herbs": case "weather":
+                    BuildPlusModels(g, d, x, z); break;
                 case "sheep":
                     House(g, x - 1f, z - 1f, 0.1f, 1.3f, 0.2f, 1.2f, 0.7f, 0.5f, d.wall, d.roof, false);
                     Fence(g, x - 1.2f, z + 0.3f, x + 1.2f, z + 0.3f); Fence(g, x + 1.2f, z - 1.2f, x + 1.2f, z + 1.2f);
@@ -189,6 +196,13 @@ public partial class Farm
         new DDef{ id="scarecrow", name="Vogelscheuche", cost=80, lv=2 },
         new DDef{ id="fence", name="Zaunstück", cost=15 },
         new DDef{ id="statue", name="Hahn-Statue", cost=500, lv=8 },
+        new DDef{ id="path", name="Kiesweg (mehrere hintereinander legen)", cost=5 },
+        new DDef{ id="stoneway", name="Steinweg (mehrere hintereinander legen)", cost=10, lv=3 },
+        new DDef{ id="hedge", name="Hecke (mehrere hintereinander)", cost=12, lv=2 },
+        new DDef{ id="lights", name="Lichterkette (leuchtet abends)", cost=90, lv=3 },
+        new DDef{ id="goldwell", name="Goldener Brunnen", evt="award" },
+        new DDef{ id="advstar", name="Adventsstern", evt="award" },
+        new DDef{ id="calstatue", name="Kalender-Säule", evt="award" },
         new DDef{ id="xmastree", name="Weihnachtsbaum", evt="xmas", cost=8 },
         new DDef{ id="snowman", name="Schneemann", evt="xmas", cost=5 },
         new DDef{ id="eggdeco", name="Riesen-Osterei", evt="easter", cost=6 },
@@ -218,9 +232,11 @@ public partial class Farm
         if (g.x < 2.5f || g.x > 22.5f || g.z < 2.5f || g.z > 22.5f || Blocked(g.x, g.z) || LotUsed(g.x, g.z)) { Toast("Hier ist kein Platz – such eine freie Stelle."); return true; }
         if (moveIdx >= 0 && moveIdx < S.deco.Count) { S.deco[moveIdx].x = g.x; S.deco[moveIdx].z = g.z; }
         else { S.deco.Add(new Deco { k = placing, x = g.x, z = g.z, r = yaw + 180f }); Track("deco", 1); }
+        bool wasMove = moveIdx >= 0; string was = placing;
         moveIdx = -1;
         Toast(DecoDef(placing).name + " aufgestellt!");
         placing = null; RebuildDeco(); Commit();
+        if (!wasMove && MULTI_DECO.Contains(was) && S.coins >= DecoDef(was).cost) { S.coins -= DecoDef(was).cost; placing = was; Toast("Weiter legen – oder Abbrechen tippen"); }
         return true;
     }
 
@@ -431,7 +447,7 @@ public partial class Farm
     // ---------- Wetter und Tag-Nacht ----------
     bool raining;
     Transform rainRoot; readonly List<Transform> drops = new List<Transform>();
-    bool IsRainHour() { long h = DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 3600; return Hash((int)(h % 100000), 7) < 0.18f; }
+    bool IsRainHour() { if (S != null && S.rainUntil > Now()) return true; if (S != null && S.sunUntil > Now()) return false; long h = DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 3600; return Hash((int)(h % 100000), 7) < 0.18f; }
     float baseSun = 1.3f;
 
     void UpdateSky()
@@ -485,6 +501,8 @@ public partial class Farm
         var e = CurrentEvent();
         var items = new List<KeyValuePair<string, string>>();
         items.Add(new KeyValuePair<string, string>("Freunde", "online"));
+        items.Add(new KeyValuePair<string, string>("Dorf", "village2"));
+        if (CalOpenable()) items.Add(new KeyValuePair<string, string>("Kalender!", "calendar"));
         if (S.lastDay != Today()) items.Add(new KeyValuePair<string, string>("Bonus!", "daily"));
         bool wheelHot = S.wheelDay != Today();
         if (wheelHot) items.Add(new KeyValuePair<string, string>("Rad!", "wheel"));
@@ -749,6 +767,8 @@ public partial class Farm
             else if (k == "diary") bg = C("#efe0d0");
             else if (k == "more") bg = C("#ffffff");
             else if (k == "myfarm") bg = C("#e4f1ff");
+            else if (k == "village2") bg = C("#fff1dc");
+            else if (k == "calendar") bg = C("#ffe3e3");
             c = Color.Lerp(bg, Color.white, Mathf.Clamp01(-y / 60f));
             if (d > 27f) c = rim;
             if (d > 30.5f) c = Color.Lerp(rim, Color.black, 0.25f);
@@ -871,6 +891,22 @@ public partial class Farm
                 if (x > -14 && x < -10 && y > -17 && y < 17) f = C("#6b4424");
                 float hx = (x - 2) / 7f, hy = -(y + 1) / 7f; float q = hx * hx + hy * hy - 1f;
                 if (q * q * q - hx * hx * hy * hy * hy < 0f) f = C("#e5413a");
+            }
+            else if (k == "village2")
+            {   // drei Häuser
+                for (int hh = 0; hh < 3; hh++)
+                {
+                    float cx = -12 + hh * 12, hgt = hh == 1 ? 10 : 7;
+                    if (Mathf.Abs(x - cx) < 5 && y > 14 - hgt && y < 16) f = C(hh == 1 ? "#f3e3c4" : "#e8d0b0");
+                    if (y <= 14 - hgt && y > 14 - hgt - 7 && Mathf.Abs(x - cx) < 6 - (14 - hgt - y) * 0.85f) f = C(hh == 1 ? "#c8402f" : "#4f7fc4");
+                    if (Mathf.Abs(x - cx) < 1.5f && y > 10 && y < 16) f = C("#6e4a2a");
+                }
+            }
+            else if (k == "calendar")
+            {   // Kalenderblatt mit Stern
+                if (Mathf.Abs(x) < 16 && y > -14 && y < 17) f = Color.white;
+                if (Mathf.Abs(x) < 16 && y > -14 && y < -6) f = C("#c8402f");
+                float st = Mathf.Abs(x) + Mathf.Abs(y - 5) * 1.1f; if (st < 8f) f = C("#ffc42e");
             }
             else if (k == "myfarm")
             {   // Bauernhaus mit Kran-Haken

@@ -640,6 +640,7 @@ public partial class Farm
         }
         GUILayout.Label("<size=13>" + sb + "</size>", sLbl);
         GUILayout.Space(8);
+        PaperExtra();
         GUILayout.Label("<b>Tipp vom Hof</b>\n<size=13>" + TIPS[Today() % TIPS.Length] + "</size>", sLbl);
         var e = CurrentEvent();
         if (e != null) { GUILayout.Space(6); GUILayout.Label("<b>Aktuell:</b> " + e.name + " – " + e.info, sLbl); }
@@ -954,7 +955,7 @@ public partial class Farm
     {
         int day = NightDay();
         if (idx == 0) { if (S.night0 == day) { Toast("Der Igel schnüffelt zufrieden herum."); return true; } S.night0 = day; S.coins += 15; Add("apple", 1); Toast("Ein Igel! Er hat dir einen Apfel gebracht (+15 Münzen)."); if (Stat("hedgehog") == 0) Diary("Nachts hat uns ein Igel besucht."); Track("hedgehog", 1); }
-        else { if (S.night1 == day) { Toast("Der Fuchs beobachtet dich neugierig."); return true; } S.night1 = day; S.tokens += 1; GainXP(5); Toast("Ein Fuchs! Er lässt eine Marke liegen."); if (Stat("fox") == 0) Diary("Ein Fuchs schlich heute Nacht über den Hof."); Track("fox", 1); }
+        else { if (S.night1 == day) { Toast("Der Fuchs beobachtet dich neugierig."); return true; } S.night1 = day; S.tokens += DogHas(1) ? 2 : 1; GainXP(5); Toast("Ein Fuchs! Er lässt eine Marke liegen."); if (Stat("fox") == 0) Diary("Ein Fuchs schlich heute Nacht über den Hof."); Track("fox", 1); }
         Sfx("coin"); Commit(); return true;
     }
 
@@ -1026,7 +1027,10 @@ public partial class Farm
             DrawBubbles();
             DrawTutorial(W, H);
         }
-        DrawMinimap(W, top0 + 76);
+        DrawBulbGlow();
+        if (!visit3D) DrawMinimap(W, top0 + 76);
+        if (!visit3D && mapV) { float mx = LeftHand ? W - 120 : 8; GUI.Label(new Rect(mx, top0 + 76 + 124, 112, 18), "<size=11><color=#ffd23f>" + StarText(Stars()) + "</color></size>", sCap); }
+        DrawVisitOverlay(W, top0);
     }
     void ComfortOver(float W, float H) { DrawEffects(W, H); }
 
