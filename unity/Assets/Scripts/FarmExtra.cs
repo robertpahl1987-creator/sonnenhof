@@ -579,7 +579,7 @@ public partial class Farm
             var p = S.prods[panelIdx]; var d = BDefOf(p.id);
             GUILayout.Label(d.name + " · Stufe " + p.lv, sBig);
             GUILayout.Label("<size=13>" + d.desc + " · Warteschlange " + p.q.Count + "/" + MaxQueue(p) + "</size>", sLbl);
-            foreach (var j in p.q) GUILayout.Label(NAME[j.o] + (j.e <= t ? " – fertig (Gebäude antippen)" : j.s <= t ? " – noch " + Fmt(j.e - t) : " – wartet"), sLbl);
+            foreach (var j in p.q) JobLine(j, t);
             foreach (var rc in RecipesFor(KeyOfProd(p), d.rec))
             {
                 string need = ""; bool ok = true;

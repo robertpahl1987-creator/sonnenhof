@@ -1032,7 +1032,7 @@ public partial class Farm
         if (!visit3D && mapV) { float mx = LeftHand ? W - 120 : 8; GUI.Label(new Rect(mx, top0 + 76 + 124, 112, 18), "<size=11><color=#ffd23f>" + StarText(Stars()) + "</color></size>", sCap); }
         DrawVisitOverlay(W, top0);
     }
-    void ComfortOver(float W, float H) { DrawEffects(W, H); }
+    void ComfortOver(float W, float H) { DrawEffects(W, H); DrawReward(W, H); }
 
     bool ComfortPanel() { return CloudPanel() || PaperPanel() || DiaryPanel(); }
     bool ComfortAct(string kind, int idx) { if (kind == "night") return NightTap(idx); return false; }

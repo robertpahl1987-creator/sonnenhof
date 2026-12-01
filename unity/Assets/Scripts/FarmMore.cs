@@ -92,6 +92,7 @@ public partial class Farm
         Track("chests", 1);
         if (UnityEngine.Random.value < 0.25f) GiveCard();
         Toast("Schatzkiste: " + msg);
+        ShowReward(msg, msg.Contains("Münzen") ? tCoin : SideIcon("daily"));
         RebuildMore(); Commit();
     }
 
@@ -192,6 +193,7 @@ public partial class Farm
         }
         else GUILayout.Label("Nächstes Fundstück in " + Fmt(S.petFind - t), sLbl);
         DogTraining();
+        FollowButtons();
         if (GUILayout.Button("Speichern", sBtnSec, GUILayout.Height(38))) { Save(); panel = ""; }
         return true;
     }
@@ -556,6 +558,7 @@ public partial class Farm
                 Toast(k == "chicken" ? "Ein Küken ist geschlüpft!" : "Ein Kälbchen ist da!"); Commit();
             }
         }
+        FollowButtons();
         if (GUILayout.Button("Speichern", sBtn, GUILayout.Height(40))) { Save(); Toast("Gespeichert."); }
         return true;
     }
@@ -1133,7 +1136,7 @@ public partial class Farm
     }
     void UpdateMore()
     {
-        UpdatePet(); UpdateHelper(); UpdateCustomers(); UpdateSeasonFx(); UpdateWeatherFx(); UpdateComfort(); UpdatePlusWorld();
+        UpdatePet(); UpdateHelper(); UpdateCustomers(); UpdateSeasonFx(); UpdateWeatherFx(); UpdateComfort(); UpdatePlusWorld(); UpdatePolish();
         if (moreRoot != null)
             foreach (Transform c in moreRoot) { var m = c.Find("Marke"); if (m != null && c != petT) m.localPosition = new Vector3(0, (c.name == "Gast" ? 1.3f : 0.75f) + Mathf.Sin(Time.time * 3f) * 0.06f, 0); }
     }

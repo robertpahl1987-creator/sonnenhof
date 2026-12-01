@@ -1444,6 +1444,7 @@ public partial class Farm : MonoBehaviour
         var r = new Rect((W - ww) / 2f, (H - wh) / 2f, ww, wh); panelRect = r;
         if (Event.current.type == EventType.MouseDown && !r.Contains(Event.current.mousePosition)) { panel = ""; Event.current.Use(); return; }
         GUI.Box(r, "", sBox);
+        PanelTheme(r);
         GUILayout.BeginArea(new Rect(r.x + 14, r.y + 10, r.width - 28, r.height - 20));
         scroll = GUILayout.BeginScrollView(scroll);
         long t = Now();
@@ -1465,7 +1466,7 @@ public partial class Farm : MonoBehaviour
             foreach (var it in S.inv.ToArray())
             {
                 int price = Mathf.CeilToInt(VAL[it.k] * 0.6f);
-                if (Row(NAME[it.k] + ": " + it.n, "Verkaufen +" + price, true, 160)) { Take(it.k, 1); S.coins += price; Commit(); }
+                if (IconRow(it.k, NAME[it.k] + ": " + it.n, "Verkaufen +" + price, true, 150)) { Take(it.k, 1); S.coins += price; Commit(); }
             }
             int cost = 60 * (S.capUp + 1);
             if (Row("Scheune ausbauen (+25 Platz)" + (S.capUp == 3 || S.capUp == 7 ? " · mit Anbau" : ""), cost + " Münzen", S.coins >= cost)) { S.coins -= cost; S.capUp++; S.cap += 25; Commit(); if (S.capUp == 4 || S.capUp == 8) StartCoroutine(ConstructionScene(new Vector3(13.3f, 0, 7.4f), () => { RebuildUpgradeLook(); Celebrate("Scheunen-Anbau!", false); })); }
@@ -1475,7 +1476,7 @@ public partial class Farm : MonoBehaviour
         {
             var q = Queue(panel);
             GUILayout.Label(panel == "mill" ? "Futtermühle" : panel == "bakery" ? "Bäckerei" : "Molkerei", sBig);
-            foreach (var j in q) GUILayout.Label(NAME[j.o] + (j.e <= t ? " – fertig (Gebäude antippen)" : j.s <= t ? " – noch " + Fmt(j.e - t) : " – wartet"), sLbl);
+            foreach (var j in q) JobLine(j, t);
             foreach (var rc in RecipesFor(panel, REC[panel]))
             {
                 string need = ""; bool ok = rc.lv <= S.lv;
