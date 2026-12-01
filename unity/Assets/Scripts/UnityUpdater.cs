@@ -38,7 +38,11 @@ public class UnityUpdater : MonoBehaviour
     {
         // Unity Build Automation legt diese Datei automatisch in jeden Build
         var ta = Resources.Load<TextAsset>("UnityCloudBuildManifest.json");
-        if (ta == null) return -1;
+        if (ta == null)
+        {   // Build über GitHub: Nummer steht in Resources/BuildNumber.txt
+            var bn = Resources.Load<TextAsset>("BuildNumber");
+            int g; return bn != null && int.TryParse(bn.text.Trim(), out g) ? g : -1;
+        }
         try
         {
             var m = JsonUtility.FromJson<Manifest>(ta.text);

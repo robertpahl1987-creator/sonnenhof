@@ -18,6 +18,8 @@ public class SonnenhofPreBuild : IPreprocessBuildWithReport
     public static void AppIdentity()
     {
         PlayerSettings.productName = "Sonnenhof";
+        // gleiche Paket-ID wie bei Unity Build Automation, damit Updates die App ersetzen
+        PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android, "de.robert.sonnenhof.unity");
         // Hoch- und Querformat: Spiel dreht sich mit dem Handy
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
         PlayerSettings.allowedAutorotateToPortrait = true;
