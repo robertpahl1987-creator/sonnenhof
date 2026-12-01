@@ -25,6 +25,7 @@ jobs:
           curl -sS -H "Authorization: $H" "$API/orgs/$ORG/projects/$PROJ/credentials/signing/android" | jq '[.[] | {label, credentialid, keystore: (.keystore | {alias})}]' || true
           curl -sS -H "Authorization: $H" "$base/buildtargets/$target/builds?per_page=4" -o b.json
           jq -r '.[] | "#\(.build) \(.buildStatus) \(.created // "")"' b.json
+          echo "=== Neuester Build ==="; jq '.[0] | del(.links) | del(.changeset)' b.json || true
           for n in $(jq -r '.[] | select(.buildStatus=="failure") | .build' b.json | head -1); do
             echo "=== Fehler in Build #$n ==="
             jq -r --argjson n "$n" '.[] | select(.build==$n) | {buildStatus, failureDetails, platform, totalTimeInSeconds}' b.json || true
