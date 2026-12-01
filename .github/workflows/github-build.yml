@@ -1,0 +1,83 @@
+name: Sonnenhof auf GitHub bauen
+
+# Baut die Android-App direkt auf GitHub (ohne Unity-Minuten) und veröffentlicht sie als Update.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Speicherplatz freimachen
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h /
+
+      - name: Build-Nummer festlegen
+        run: |
+          N=$((1000 + ${{ github.run_number }}))
+          echo "N=$N" >> "$GITHUB_ENV"
+          mkdir -p unity/Assets/Resources
+          printf '%s' "$N" > unity/Assets/Resources/BuildNumber.txt
+
+      - name: Signaturschlüssel (bleibt für alle Updates gleich)
+        id: ks
+        env:
+          KS_PASS: ${{ secrets.KEYSTORE_PASS }}
+        run: |
+          if [ -z "$KS_PASS" ]; then echo "Secret KEYSTORE_PASS fehlt."; exit 1; fi
+          mkdir -p signing
+          if [ -f signing/sonnenhof.keystore.enc ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:KS_PASS -in signing/sonnenhof.keystore.enc -out /tmp/k.keystore
+          else
+            keytool -genkeypair -keystore /tmp/k.keystore -storepass "$KS_PASS" -keypass "$KS_PASS" -alias sonnenhof -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Sonnenhof, O=Robert Baasner, C=DE"
+            openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:KS_PASS -in /tmp/k.keystore -out signing/sonnenhof.keystore.enc
+            git config user.name "github-actions"; git config user.email "github-actions@users.noreply.github.com"
+            git add signing/sonnenhof.keystore.enc
+            git commit -m "Verschlüsselter Signaturschlüssel für GitHub-Builds [skip ci]"
+            git push origin HEAD:${GITHUB_REF_NAME}
+          fi
+          b64=$(base64 -w0 /tmp/k.keystore)
+          echo "::add-mask::$b64"
+          echo "b64=$b64" >> "$GITHUB_OUTPUT"
+          rm -f /tmp/k.keystore
+
+      - uses: actions/cache@v4
+        with:
+          path: unity/Library
+          key: Library-Android-${{ hashFiles('unity/Packages/**', 'unity/ProjectSettings/**') }}
+          restore-keys: Library-Android-
+
+      - name: Unity-Build
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: unity
+          targetPlatform: Android
+          buildName: Sonnenhof
+          androidExportType: androidPackage
+          androidVersionCode: ${{ env.N }}
+          androidKeystoreName: sonnenhof.keystore
+          androidKeystoreBase64: ${{ steps.ks.outputs.b64 }}
+          androidKeystorePass: ${{ secrets.KEYSTORE_PASS }}
+          androidKeyaliasName: sonnenhof
+          androidKeyaliasPass: ${{ secrets.KEYSTORE_PASS }}
+
+      - name: Als Update veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          f=$(find build -name '*.apk' | head -1)
+          ls -la "$f"
+          tag="unity-$N"
+          gh release create "$tag" "$f#Sonnenhof.apk" --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "Sonnenhof Build $N (GitHub)" --notes "Automatisch auf GitHub gebaut."
