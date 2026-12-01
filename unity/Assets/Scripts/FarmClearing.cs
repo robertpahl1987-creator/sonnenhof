@@ -191,7 +191,7 @@ public partial class Farm
             tree.localScale = Vector3.one * Mathf.Lerp(1f, 0.01f, s * s);
             yield return null;
         }
-        if (tree != null) { var cp = tree.localPosition; Destroy(tree.gameObject); MaybeChest(cp); }
+        if (tree != null) { var cp = tree.localPosition; Destroy(tree.gameObject); MaybeChest(cp); if (Used() < S.cap) Add("wood", 1); }
         yield return new WaitForSeconds(1.5f);
         if (stump != null) Destroy(stump);
     }

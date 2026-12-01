@@ -20,7 +20,7 @@ public class Clickable : MonoBehaviour { public string kind; public int idx; }
 [Serializable] public class FieldS { public int x, y; public string c = ""; public long s, e; }
 [Serializable] public class Animal { public string k; public long s, e; public string name = ""; public long pet; }
 [Serializable] public class Job { public string o; public int q; public long s, e; }
-[Serializable] public class Prod { public string id; public int lv = 1; public List<Job> q = new List<Job>(); }
+[Serializable] public class Prod { public string id; public int lv = 1; public List<Job> q = new List<Job>(); public string perks = "", last = ""; }
 [Serializable] public class Deco { public string k; public float x, z, r; }
 [Serializable] public class Order { public string who; public List<Item> it = new List<Item>(); public int coins, xp; }
 [Serializable] public class Wish { public string id; public List<Item> it = new List<Item>(); public int coins, xp, hearts; public bool done; public long next; }
@@ -69,6 +69,10 @@ public class SaveData
     public int paperDay, paperBase; public bool paperDone;
     public string farmName = "";
     public int night0, night1;
+    // Gebäude-Ausbau (FarmUpgrade)
+    public int millLv = 1, bakeryLv = 1, dairyLv = 1, coopLv = 1, pastureLv = 1, siloLv;
+    public string millPk = "", bakeryPk = "", dairyPk = "", millLast = "", bakeryLast = "", dairyLast = "";
+    public bool fWater, fFert, fFoil;
 }
 
 public class Recipe { public string o; public int q, t, lv; public string[] ink; public int[] inn; }
@@ -880,10 +884,10 @@ public partial class Farm : MonoBehaviour
 
     // ---------- Spielregeln ----------
     int Has(string k) { var i = S.inv.Find(x => x.k == k); return i == null ? 0 : i.n; }
-    int Used() { int u = 0; foreach (var i in S.inv) u += i.n; return u; }
+    int Used() { int u = 0; foreach (var i in S.inv) if (!InSilo(i.k)) u += i.n; return u; }
     bool Add(string k, int n)
     {
-        if (Used() + n > S.cap) { Toast("Scheune voll! Verkaufe Waren oder baue aus."); return false; }
+        if (!FitsStore(k, n)) { Toast(InSilo(k) ? "Silo voll! Baue es aus oder verkaufe Feldfrüchte." : "Scheune voll! Verkaufe Waren oder baue aus."); return false; }
         var i = S.inv.Find(x => x.k == k); if (i == null) { i = new Item { k = k }; S.inv.Add(i); }
         i.n += n; Track("got:" + k, n); OnGained(k, n); return true;
     }
@@ -923,7 +927,7 @@ public partial class Farm : MonoBehaviour
         if (kind == "field")
         {
             var f = S.fields[idx];
-            if (f.c != "" && t >= f.e) { int hm = 2 * HarvestMul(); if (Add(f.c, hm)) { GainXP(f.c == "wheat" ? 1 : f.c == "corn" ? 2 : 3); Toast("+" + hm + " " + NAME[f.c]); f.c = ""; } }
+            if (f.c != "" && t >= f.e) { int hm = FieldYield(); if (Add(f.c, hm)) { GainXP(f.c == "wheat" ? 1 : f.c == "corn" ? 2 : 3); Toast("+" + hm + " " + NAME[f.c]); f.c = ""; } }
             else if (f.c == "")
             {
                 if (CROPLV[seed] > S.lv) { Toast(NAME[seed] + " ab Level " + CROPLV[seed]); return; }
@@ -948,7 +952,7 @@ public partial class Farm : MonoBehaviour
         else if (kind == "mill" || kind == "bakery" || kind == "dairy")
         {
             var q = Queue(kind); int got = 0;
-            while (q.Count > 0 && q[0].e <= t && Add(q[0].o, q[0].q)) { GainXP(Mathf.CeilToInt(VAL[q[0].o] / 5f) * q[0].q); got++; q.RemoveAt(0); }
+            while (q.Count > 0 && q[0].e <= t && Add(q[0].o, q[0].q + JobBonus(kind, q[0]))) { GainXP(Mathf.CeilToInt(VAL[q[0].o] / 5f) * q[0].q); got++; q.RemoveAt(0); }
             if (got == 0) panel = kind; else Toast("Eingesammelt!");
         }
         else if (kind == "vill") { panel = "vill"; panelIdx = idx; }
@@ -966,11 +970,12 @@ public partial class Farm : MonoBehaviour
     void Make(string kind, Recipe r)
     {
         var q = Queue(kind);
-        if (q.Count >= 3) { Toast("Warteschlange voll."); return; }
+        if (q.Count >= BSlots(kind)) { Toast("Warteschlange voll."); return; }
         for (int i = 0; i < r.ink.Length; i++) if (Has(r.ink[i]) < r.inn[i]) { Toast("Dir fehlt " + NAME[r.ink[i]] + "."); return; }
         for (int i = 0; i < r.ink.Length; i++) Take(r.ink[i], r.inn[i]);
         long s = Now(); foreach (var j in q) s = Math.Max(s, j.e);
-        q.Add(new Job { o = r.o, q = r.q, s = s, e = s + r.t * 1000L });
+        q.Add(new Job { o = r.o, q = r.q, s = s, e = s + Mathf.RoundToInt(r.t * BSpeed(kind)) * 1000L });
+        SetLast(kind, r.o);
         Commit();
     }
     void FillOrders()
@@ -994,6 +999,7 @@ public partial class Farm : MonoBehaviour
     // ---------- Speichern ----------
     void Load()
     {
+        AddUpgradeGoods();
         string j = PlayerPrefs.GetString("sonnenhof", "");
         if (j != "") { try { S = JsonUtility.FromJson<SaveData>(j); } catch (Exception e) { Debug.LogWarning("Spielstand defekt: " + e.Message); S = null; } }
         if (S == null || S.fields == null || S.fields.Count == 0)
@@ -1439,20 +1445,22 @@ public partial class Farm : MonoBehaviour
                 if (Row(NAME[it.k] + ": " + it.n, "Verkaufen +" + price, true, 160)) { Take(it.k, 1); S.coins += price; Commit(); }
             }
             int cost = 60 * (S.capUp + 1);
-            if (Row("Scheune ausbauen (+25 Platz)", cost + " Münzen", S.coins >= cost)) { S.coins -= cost; S.capUp++; S.cap += 25; Commit(); }
+            if (Row("Scheune ausbauen (+25 Platz)" + (S.capUp == 3 || S.capUp == 7 ? " · mit Anbau" : ""), cost + " Münzen", S.coins >= cost)) { S.coins -= cost; S.capUp++; S.cap += 25; Commit(); if (S.capUp == 4 || S.capUp == 8) StartCoroutine(ConstructionScene(new Vector3(13.3f, 0, 7.4f), () => { RebuildUpgradeLook(); Celebrate("Scheunen-Anbau!", false); })); }
+            SiloUI();
         }
         else if (panel == "mill" || panel == "bakery" || panel == "dairy")
         {
             var q = Queue(panel);
             GUILayout.Label(panel == "mill" ? "Futtermühle" : panel == "bakery" ? "Bäckerei" : "Molkerei", sBig);
             foreach (var j in q) GUILayout.Label(NAME[j.o] + (j.e <= t ? " – fertig (Gebäude antippen)" : j.s <= t ? " – noch " + Fmt(j.e - t) : " – wartet"), sLbl);
-            foreach (var rc in REC[panel])
+            foreach (var rc in RecipesFor(panel, REC[panel]))
             {
                 string need = ""; bool ok = rc.lv <= S.lv;
                 for (int i = 0; i < rc.ink.Length; i++) { need += rc.inn[i] + " " + NAME[rc.ink[i]] + " (" + Has(rc.ink[i]) + ")  "; if (Has(rc.ink[i]) < rc.inn[i]) ok = false; }
-                string label = rc.q + "× " + NAME[rc.o] + " aus " + need + "· " + rc.t + " s" + (rc.lv > S.lv ? " · ab Level " + rc.lv : "");
-                if (Row(label, "Herstellen", ok && q.Count < 3, 130)) Make(panel, rc);
+                string label = rc.q + "× " + NAME[rc.o] + " aus " + need + "· " + Mathf.RoundToInt(rc.t * BSpeed(panel)) + " s" + (rc.lv > S.lv ? " · ab Level " + rc.lv : "");
+                if (Row(label, "Herstellen", ok && q.Count < BSlots(panel), 130)) Make(panel, rc);
             }
+            UpgradeUI(panel);
         }
         else if (panel == "shop")
         {
@@ -1461,9 +1469,9 @@ public partial class Farm : MonoBehaviour
             if (Row("Feld (" + S.fields.Count + " von " + MaxFields() + ")", FieldCost() + " Münzen", fOk))
             { S.coins -= FieldCost(); var sl = NextSlot(); S.fields.Add(new FieldS { x = sl.x, y = sl.y }); GainXP(1); Toast("Neues Feld!"); Commit(); }
             int hc = Count("chicken"), hcost = 30 + 15 * hc;
-            if (Row("Huhn (" + hc + " von 6)", hcost + " Münzen", hc < 6 && S.coins >= hcost)) { S.coins -= hcost; S.animals.Add(new Animal { k = "chicken" }); Commit(); }
+            if (Row("Huhn (" + hc + " von " + MaxAnimals("chicken") + ")", hcost + " Münzen", hc < MaxAnimals("chicken") && S.coins >= hcost)) { S.coins -= hcost; S.animals.Add(new Animal { k = "chicken" }); Commit(); }
             if (!S.pasture) { if (Row("Kuhweide · ab Level 2", "200 Münzen", S.lv >= 2 && S.coins >= 200)) { S.coins -= 200; S.pasture = true; GainXP(3); Toast("Kuhweide gebaut!"); Commit(); } }
-            else { int cc = Count("cow"), ccost = 120 + 40 * cc; if (Row("Kuh (" + cc + " von 6)", ccost + " Münzen", cc < 6 && S.coins >= ccost)) { S.coins -= ccost; S.animals.Add(new Animal { k = "cow" }); Commit(); } }
+            else { int cc = Count("cow"), ccost = 120 + 40 * cc; if (Row("Kuh (" + cc + " von " + MaxAnimals("cow") + ")", ccost + " Münzen", cc < MaxAnimals("cow") && S.coins >= ccost)) { S.coins -= ccost; S.animals.Add(new Animal { k = "cow" }); Commit(); } }
             if (!S.dairy && Row("Molkerei · ab Level 3", "150 Münzen", S.lv >= 3 && S.coins >= 150)) { S.coins -= 150; S.dairy = true; GainXP(3); Toast("Molkerei gebaut!"); Commit(); }
             ShopExtra();
             GUILayout.Space(10);

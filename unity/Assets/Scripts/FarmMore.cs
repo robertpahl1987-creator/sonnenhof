@@ -360,8 +360,8 @@ public partial class Farm
         {
             if (f.c != "" && t >= f.e)
             {
-                string crop = f.c; int hm = HarvestMul();
-                if (!Add(crop, 2 * hm)) { S.helperUntil = 0; Toast("Scheune voll – Paul kann nichts mehr ernten."); return; }
+                string crop = f.c;
+                if (!Add(crop, FieldYield())) { S.helperUntil = 0; Toast("Scheune voll – Paul kann nichts mehr ernten."); return; }
                 GainXP(1);
                 int price = crop == "wheat" ? 1 : crop == "corn" ? 2 : 4;
                 if (Has(crop) > 2) { Take(crop, 1); f.s = t; f.e = t + GROW[crop] * 1000L; }
@@ -516,7 +516,7 @@ public partial class Farm
     // =====================================================================
     // 8) Tiere mit Namen, Streicheln und Nachwuchs
     // =====================================================================
-    bool Happy(Animal a) { return Now() - a.pet < 2 * 3600000L; }
+    bool Happy(Animal a) { return Now() - a.pet < HappyMs(a); }
     int AnimalYield(Animal a) { return Happy(a) ? 2 : 1; }
     bool AnimalsPanel()
     {
@@ -543,8 +543,8 @@ public partial class Farm
             if (k == "cow" && !S.pasture) continue;
             int happy = 0; foreach (var a in S.animals) if (a.k == k && Happy(a)) happy++;
             string feed = k == "chicken" ? "cfeed" : "kfeed"; int need = k == "chicken" ? 2 : 3;
-            bool ok = happy >= 2 && Count(k) < 6 && Has(feed) >= need;
-            if (Row("Nachwuchs: " + (k == "chicken" ? "Küken" : "Kälbchen") + " · " + need + "× " + NAME[feed] + " · " + Count(k) + "/6", "Ja!", ok, 90))
+            bool ok = happy >= 2 && Count(k) < MaxAnimals(k) && Has(feed) >= need;
+            if (Row("Nachwuchs: " + (k == "chicken" ? "Küken" : "Kälbchen") + " · " + need + "× " + NAME[feed] + " · " + Count(k) + "/" + MaxAnimals(k), "Ja!", ok, 90))
             {
                 Take(feed, need); S.animals.Add(new Animal { k = k, name = k == "chicken" ? "Küken" : "Kälbchen", pet = t }); GainXP(5); Track("babies", 1);
                 Toast(k == "chicken" ? "Ein Küken ist geschlüpft!" : "Ein Kälbchen ist da!"); Commit();
@@ -903,7 +903,7 @@ public partial class Farm
         }
         long t = Now();
         if (StormOpen()) foreach (var a in S.animals) if (a.e > t) a.e += 500;      // Tiere verängstigt: geben nichts
-        if (DroughtOpen()) foreach (var f in S.fields) if (f.c != "" && f.e > t) f.e += 250;   // halbe Wachstumsgeschwindigkeit
+        if (DroughtOpen() && !S.fFoil) foreach (var f in S.fields) if (f.c != "" && f.e > t) f.e += 250;   // halbe Wachstumsgeschwindigkeit
     }
     bool WeatherPanel()
     {
@@ -1088,6 +1088,7 @@ public partial class Farm
     bool ActMore(string kind, int idx)
     {
         if (ComfortAct(kind, idx)) return true;
+        if (kind == "silo") { panel = "barn"; scroll = Vector2.zero; return true; }
         if (kind == "chest") { OpenChest(idx); return true; }
         if (kind == "pet") { panel = "pet"; scroll = Vector2.zero; return true; }
         if (kind == "ship") { panel = "ship"; scroll = Vector2.zero; return true; }
@@ -1097,7 +1098,7 @@ public partial class Farm
     }
     bool MorePanel(long t)
     {
-        return ComfortPanel() || PetPanel() || FishingPanel() || ShipPanel() || StallPanel() || AnimalsPanel() || ShowPanel() || GuestPanel() || StoryPanel() || WeatherPanel();
+        return MyFarmPanel() || ComfortPanel() || PetPanel() || FishingPanel() || ShipPanel() || StallPanel() || AnimalsPanel() || ShowPanel() || GuestPanel() || StoryPanel() || WeatherPanel();
     }
     void OrderMore(Order o)
     {
@@ -1108,7 +1109,7 @@ public partial class Farm
     float moreTick;
     void TickMore()
     {
-        TickBuff(); TickWeather(); TickHelper(); TickStall(); TickComfort();
+        TickBuff(); TickWeather(); TickHelper(); TickStall(); TickComfort(); TickUpgrades();
         if (Time.time > moreTick)
         {
             moreTick = Time.time + 10f;

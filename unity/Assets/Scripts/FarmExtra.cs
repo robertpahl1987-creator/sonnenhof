@@ -38,13 +38,17 @@ public partial class Farm
         new BDef{ id="mine", name="Mine", desc="Erz, Kohle und seltene Edelsteine (Bergleute brauchen Brot)", lv=9, cost=2500, lot=new Vector2(0.4f,12), wall="#8d867c", roof="#5a5a60",
             rec=new[]{ new Recipe{o="ore",q=2,t=90,lv=9,ink=new[]{"bread"},inn=new[]{1}}, new Recipe{o="coal",q=2,t=60,lv=9,ink=new[]{"bread"},inn=new[]{1}}, new Recipe{o="gem",q=1,t=300,lv=9,ink=new[]{"bread"},inn=new[]{3}} } },
         new BDef{ id="smith", name="Schmiede", desc="Aus Erz und Kohle wird Werkzeug", lv=10, cost=1800, lot=new Vector2(3,5.6f), wall="#b0a89a", roof="#4a4a52",
-            rec=new[]{ new Recipe{o="tool",q=1,t=120,lv=10,ink=new[]{"ore","coal"},inn=new[]{2,1}} } },
+            rec=new[]{ new Recipe{o="tool",q=1,t=120,lv=10,ink=new[]{"ore","coal"},inn=new[]{2,1}}, new Recipe{o="nail",q=4,t=60,lv=10,ink=new[]{"ore"},inn=new[]{1}} } },
+        new BDef{ id="saw", name="Sägewerk", desc="Holz für den Ausbau deiner Gebäude", lv=3, cost=400, lot=new Vector2(0.4f,16.6f), wall="#c8925a", roof="#6e4a2a",
+            rec=new[]{ new Recipe{o="wood",q=2,t=90,lv=3,ink=new string[0],inn=new int[0]}, new Recipe{o="nail",q=2,t=120,lv=6,ink=new[]{"wood"},inn=new[]{1}} } },
+        new BDef{ id="quarry", name="Steinbruch", desc="Steine für stabile Ausbauten", lv=4, cost=500, lot=new Vector2(0.4f,7.6f), wall="#b0aba2", roof="#7d776e",
+            rec=new[]{ new Recipe{o="stone",q=2,t=100,lv=4,ink=new string[0],inn=new int[0]} } },
     };
     static readonly Vector2 HORSE_LOT = new Vector2(21, 5);
     BDef BDefOf(string id) { foreach (var b in BUILDS) if (b.id == id) return b; return null; }
     Prod ProdOf(string id) { return S.prods.Find(p => p.id == id); }
-    int MaxQueue(Prod p) { return 2 + p.lv; }
-    float SpeedOf(Prod p) { return 1f - 0.1f * (p.lv - 1); }
+    int MaxQueue(Prod p) { return BSlots(KeyOfProd(p)); }
+    float SpeedOf(Prod p) { return BSpeed(KeyOfProd(p)); }
     int UpgradeCost(BDef d, Prod p) { return d.cost * p.lv; }
 
     bool LotUsed(float x, float z)
@@ -56,7 +60,8 @@ public partial class Farm
 
     void ExtraGoods(List<string> l)
     {
-        foreach (var p in S.prods) { var d = BDefOf(p.id); if (d != null) foreach (var r in d.rec) if (!l.Contains(r.o)) l.Add(r.o); }
+        foreach (var p in S.prods) { var d = BDefOf(p.id); if (d != null) foreach (var r in d.rec) if (!l.Contains(r.o)) l.Add(r.o); Recipe mr; if (p.lv >= 5 && d != null && MASTER.TryGetValue(p.id, out mr) && !l.Contains(mr.o)) l.Add(mr.o); }
+        foreach (var k in new[] { "mill", "bakery", "dairy" }) { Recipe mr; if (BLv(k) >= 5 && (k != "dairy" || S.dairy) && MASTER.TryGetValue(k, out mr) && !l.Contains(mr.o)) l.Add(mr.o); }
     }
 
     void ShopExtra()
@@ -131,6 +136,8 @@ public partial class Farm
                     break;
                 case "mine": case "smith": case "green": case "kitchen":
                     BuildMore(g, d, x, z); break;
+                case "saw": case "quarry":
+                    BuildUpgradeModels(g, d, x, z); break;
                 case "sheep":
                     House(g, x - 1f, z - 1f, 0.1f, 1.3f, 0.2f, 1.2f, 0.7f, 0.5f, d.wall, d.roof, false);
                     Fence(g, x - 1.2f, z + 0.3f, x + 1.2f, z + 0.3f); Fence(g, x + 1.2f, z - 1.2f, x + 1.2f, z + 1.2f);
@@ -144,7 +151,7 @@ public partial class Farm
                     break;
             }
             // Stufe als kleine Fahne
-            if (p.lv > 1) { Cyl(g, x + 1.15f, z - 1.15f, 0, 1.3f, 0.02f, "#6e4a2a"); Box(g, x + 1.17f, 1.0f, z - 1.15f, x + 1.17f + 0.08f * p.lv, 1.25f, z - 1.13f, "#ffc42e"); }
+            StageDecor(g, x, z, p.lv);
         }
         if (S.horse)
         {
@@ -496,6 +503,7 @@ public partial class Farm
             if (!storyHot) items.Add(new KeyValuePair<string, string>("Geschichte", "story"));
             if (!showHot && S.lv >= 5) items.Add(new KeyValuePair<string, string>("Schau", "show"));
             if (!paperHot) items.Add(new KeyValuePair<string, string>("Zeitung", "paper"));
+            items.Add(new KeyValuePair<string, string>("Mein Hof", "myfarm"));
             items.Add(new KeyValuePair<string, string>("Tagebuch", "diary"));
             items.Add(new KeyValuePair<string, string>("Foto", "photo"));
         }
@@ -554,7 +562,7 @@ public partial class Farm
             GUILayout.Label(d.name + " · Stufe " + p.lv, sBig);
             GUILayout.Label("<size=13>" + d.desc + " · Warteschlange " + p.q.Count + "/" + MaxQueue(p) + "</size>", sLbl);
             foreach (var j in p.q) GUILayout.Label(NAME[j.o] + (j.e <= t ? " – fertig (Gebäude antippen)" : j.s <= t ? " – noch " + Fmt(j.e - t) : " – wartet"), sLbl);
-            foreach (var rc in d.rec)
+            foreach (var rc in RecipesFor(KeyOfProd(p), d.rec))
             {
                 string need = ""; bool ok = true;
                 for (int i = 0; i < rc.ink.Length; i++) { need += rc.inn[i] + " " + NAME[rc.ink[i]] + " (" + Has(rc.ink[i]) + ")  "; if (Has(rc.ink[i]) < rc.inn[i]) ok = false; }
@@ -564,13 +572,12 @@ public partial class Farm
                 {
                     for (int i = 0; i < rc.ink.Length; i++) Take(rc.ink[i], rc.inn[i]);
                     long s = Now(); foreach (var j in p.q) s = Math.Max(s, j.e);
-                    p.q.Add(new Job { o = rc.o, q = rc.q, s = s, e = s + secs * 1000L }); Commit();
+                    p.q.Add(new Job { o = rc.o, q = rc.q, s = s, e = s + secs * 1000L }); p.last = rc.o; Commit();
                 }
             }
             ProdMore(p, d);
             GUILayout.Space(8);
-            if (p.lv < 5) { int c = UpgradeCost(d, p); if (Row("Ausbauen auf Stufe " + (p.lv + 1) + " · 10 % schneller, +1 Platz", c + " Münzen", S.coins >= c)) { S.coins -= c; p.lv++; GainXP(5); RebuildExtra(); Toast(d.name + " Stufe " + p.lv + "!"); Commit(); } }
-            else GUILayout.Label("Höchste Stufe erreicht.", sLbl);
+            UpgradeUI(KeyOfProd(p));
             return true;
         }
         if (panel == "deco")
@@ -741,6 +748,7 @@ public partial class Farm
             else if (k == "paper") bg = C("#f4f1e8");
             else if (k == "diary") bg = C("#efe0d0");
             else if (k == "more") bg = C("#ffffff");
+            else if (k == "myfarm") bg = C("#e4f1ff");
             c = Color.Lerp(bg, Color.white, Mathf.Clamp01(-y / 60f));
             if (d > 27f) c = rim;
             if (d > 30.5f) c = Color.Lerp(rim, Color.black, 0.25f);
@@ -864,6 +872,14 @@ public partial class Farm
                 float hx = (x - 2) / 7f, hy = -(y + 1) / 7f; float q = hx * hx + hy * hy - 1f;
                 if (q * q * q - hx * hx * hy * hy * hy < 0f) f = C("#e5413a");
             }
+            else if (k == "myfarm")
+            {   // Bauernhaus mit Kran-Haken
+                if (Mathf.Abs(x) < 14 && y > -2 && y < 16) f = C("#c8402f");
+                if (y <= -2 && y > -16 && Mathf.Abs(x) < 17 - (y + 16) * 0.0f && Mathf.Abs(x) < (y + 18) * 1.05f) f = C("#6e3a2a");
+                if (Mathf.Abs(x) < 4 && y > 6 && y < 16) f = C("#ffffff");
+                if (Mathf.Abs(x + 8) < 3 && y > 2 && y < 7) f = C("#ffe58a"); if (Mathf.Abs(x - 8) < 3 && y > 2 && y < 7) f = C("#ffe58a");
+                if (x > 12 && x < 21 && y > 10 && y < 18) f = C("#ffc42e");
+            }
             else if (k == "more")
             {   // drei Punkte
                 for (int dd = -1; dd <= 1; dd++) if (Mathf.Sqrt((x - dd * 9) * (x - dd * 9) + y * y) < 4f) f = C("#5a4a30");
@@ -904,7 +920,7 @@ public partial class Farm
         {
             if (idx < 0 || idx >= S.prods.Count) return true;
             var p = S.prods[idx]; int got = 0;
-            while (p.q.Count > 0 && p.q[0].e <= t && Add(p.q[0].o, p.q[0].q)) { GainXP(Mathf.CeilToInt(VAL[p.q[0].o] / 5f) * p.q[0].q); got++; p.q.RemoveAt(0); }
+            while (p.q.Count > 0 && p.q[0].e <= t && Add(p.q[0].o, p.q[0].q + JobBonus("p:" + idx, p.q[0]))) { GainXP(Mathf.CeilToInt(VAL[p.q[0].o] / 5f) * p.q[0].q); got++; p.q.RemoveAt(0); }
             if (got == 0) { panel = "prod"; panelIdx = idx; scroll = Vector2.zero; } else Toast("Eingesammelt!");
             return true;
         }

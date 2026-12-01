@@ -737,6 +737,7 @@ public partial class Farm
         var rnd = new System.Random(3); float yv = 0f;
         clips["rain"] = Synth("rain", 2f, t => { yv += 0.12f * ((float)rnd.NextDouble() * 2f - 1f - yv); float sp = rnd.NextDouble() < 0.002 ? 0.5f : 0f; return yv * 0.5f + sp * ((float)rnd.NextDouble() - 0.5f); });
         clips["moo"] = Synth("moo", 0.9f, t => { float f0 = 140f - 30f * t; return (Mathf.Sin(TP * f0 * t) + 0.5f * Mathf.Sin(TP * f0 * 2f * t) + 0.3f * Mathf.Sin(TP * f0 * 3f * t)) * Mathf.Sin(Mathf.Min(1f, t / 0.9f) * Mathf.PI) * 0.12f; });
+        clips["hammer"] = Synth("hammer", 0.12f, t => (Mathf.Sin(TP * 180f * t) * 0.6f + Mathf.Sin(TP * 1250f * t) * 0.4f) * Mathf.Exp(-t * 45f) * 0.35f);
         clips["cluck"] = Synth("cluck", 0.35f, t => { float lt = t % 0.12f; return lt < 0.05f ? Mathf.Sin(TP * (700f - 3000f * lt) * lt) * Mathf.Exp(-lt * 40f) * 0.18f : 0f; });
     }
     void Sfx(string name)
