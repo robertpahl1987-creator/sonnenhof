@@ -66,6 +66,7 @@ jobs:
           buildName: Sonnenhof
           androidExportType: androidPackage
           androidVersionCode: ${{ env.N }}
+          allowDirtyBuild: true
           androidKeystoreName: sonnenhof.keystore
           androidKeystoreBase64: ${{ steps.ks.outputs.b64 }}
           androidKeystorePass: ${{ secrets.KEYSTORE_PASS }}
